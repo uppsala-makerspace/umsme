@@ -49,4 +49,29 @@ test.describe('Home', () => {
     await expect(page.getByRole('main').getByText(en.expenses, { exact: true })).toBeVisible();
     await expect(page.getByRole('main').getByRole('link', { name: new RegExp(`^\\d+ ${en.expenses}$`) })).toHaveCount(0);
   });
+
+  // Without an active membership: the activities and the web shop as cards
+  // below the button to become a member, and none of the members' cards.
+  const card = (page, name: string) => page.getByRole('main').getByRole('link', { name: new RegExp(`^${name}`) });
+
+  test('one who has not paid finds the web shop and the activities as cards', async ({ page }) => {
+    await openAs(page, 'newcomer', '/');
+    await expect(card(page, en.activities)).toBeVisible();
+    await expect(card(page, en.groups)).toHaveCount(0);
+    await card(page, en.store).click();
+    await expect(page).toHaveURL(/\/store$/);
+  });
+
+  test('one whose membership has run out does too', async ({ page }) => {
+    await openAs(page, 'expired', '/');
+    await expect(card(page, en.store)).toBeVisible();
+    await card(page, en.activities).click();
+    await expect(page).toHaveURL(/\/activities$/);
+  });
+
+  test('a member sees the members\' cards, Groups among them', async ({ page }) => {
+    await openAs(page, 'member', '/');
+    await expect(card(page, en.groups)).toBeVisible();
+    await expect(card(page, en.store)).toBeVisible();
+  });
 });

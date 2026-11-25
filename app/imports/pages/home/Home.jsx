@@ -17,11 +17,30 @@ import MainContent from "../../components/MainContent";
 import { daysBetween } from "/imports/common/lib/dateUtils";
 
 /**
+ * The cards for a member without an active membership, side by side: the
+ * activities and the web shop, open to them too.
+ */
+const OpenCards = ({ activityCount }) => {
+  const { t } = useTranslation();
+  return (
+    <section className="mt-6 mb-2 grid grid-cols-2 gap-3">
+      <InfoCard
+        to="/activities"
+        Icon={SparklesIcon}
+        title={t("activities")}
+        subtitle={activityCount > 0 ? t("activitiesCountSubtitle", { count: activityCount }) : undefined}
+      />
+      <InfoCard to="/store" Icon={ShoppingBagIcon} title={t("store")} />
+    </section>
+  );
+};
+
+/**
  * Home view shows current status of a signed in user. Five situations may occur:
  * 1. Email not verified - user needs to verify their email first
  * 2. No memberName indicating that the user should provide a member profile (the member object)
  * 3. Pending family invite - user needs to accept or decline
- * 4. The member has no active membership
+ * 4. The member has no active membership: the activities and the web shop as cards below the button
  * 5. The member has an active membership
  *
  * @param {string} memberName a name or an empty string
@@ -248,6 +267,7 @@ export default ({ loading, memberName, memberStatus, verified, invite, onAcceptI
       <Link to="/payment" className="w-full block no-underline text-center">
         <Button fullWidth>{t("renewMembership")}</Button>
       </Link>
+      <OpenCards activityCount={activityCount} />
     </MainContent>;
   } else {
     return <MainContent>
@@ -258,6 +278,7 @@ export default ({ loading, memberName, memberStatus, verified, invite, onAcceptI
       <Link to="/payment" className="w-full block no-underline text-center">
         <Button fullWidth>{t("getMembership")}</Button>
       </Link>
+      <OpenCards activityCount={activityCount} />
     </MainContent>;
   }
 };

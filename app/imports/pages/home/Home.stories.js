@@ -53,6 +53,7 @@ export const FamilyInvite = {
 
 export const MemberNotPaying = {
   args: {
+    activityCount: 8,
     memberName,
     memberStatus: {},
     verified: true
@@ -61,6 +62,7 @@ export const MemberNotPaying = {
 
 export const MembershipExpired = {
   args: {
+    activityCount: 8,
     memberName,
     memberStatus: { memberStart, memberEnd: memberEndPassed },
     verified: true
