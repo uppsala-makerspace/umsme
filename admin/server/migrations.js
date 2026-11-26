@@ -3,6 +3,8 @@ import { Workshops } from '/imports/common/collections/workshops';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
 import { ExpenseAccounts } from '/imports/common/collections/expenseAccounts';
 import { Members } from '/imports/common/collections/members';
+import { Activities } from '/imports/common/collections/activities';
+import { Events } from '/imports/common/collections/events';
 import { LiabilityDocuments } from '/imports/common/collections/liabilityDocuments';
 import { Categories } from '/imports/common/collections/categories';
 import { withUniqueSlugs } from '/imports/common/lib/slug';
@@ -228,9 +230,22 @@ export const liabilityDatesOnVersions = async () => {
   if (fixed) console.log(`[migration] liability: put ${fixed} members' approval back on the version's date`);
 };
 
+/**
+ * The activities' and events' `cost`, never used, gone: what taking part
+ * costs now comes from their web shop items (memberStoreItemId,
+ * nonMemberStoreItemId).
+ */
+export const activityCostGone = async () => {
+  for (const collection of [Activities, Events]) {
+    const { modifiedCount } = await collection.rawCollection().updateMany({ cost: { $exists: true } }, { $unset: { cost: '' } });
+    if (modifiedCount) console.log(`[migration] cost: dropped it from ${modifiedCount} in ${collection.rawCollection().collectionName}`);
+  }
+};
+
 export default async () => {
   await interestGroupsToAreasOfInterest();
   await activityCategoriesToCategories();
   await rfidWithDashes();
   await liabilityDatesOnVersions();
+  await activityCostGone();
 };

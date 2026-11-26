@@ -103,6 +103,7 @@ export const buildDirectory = ({
   events: ownEvents = [],
   categories = [],
   memberNames = {},
+  itemPrices = {},
   now = new Date(),
 }) => {
   // Activities, and free-standing events, that name no workshop are at their
@@ -166,6 +167,15 @@ export const buildDirectory = ({
   // activity says so. Nothing else about them.
   const hostsOf = (event) => publishedHostNames(event, memberNames);
 
+  // What taking part costs, from the web shop items (memberStoreItemId and
+  // nonMemberStoreItemId): `cost` for anyone, as the website has always read
+  // it, and `memberCost` for members. A fixed price only; free or an amount
+  // of one's own choosing gives none.
+  const costsOf = (doc) => ({
+    cost: itemPrices[doc.nonMemberStoreItemId] ?? null,
+    memberCost: itemPrices[doc.memberStoreItemId] ?? null,
+  });
+
   // An activity's past events, latest first.
   const past = events
     .filter((e) => e.end < now)
@@ -203,7 +213,7 @@ export const buildDirectory = ({
       group: entryId(doc.groupId),
       space: spaceOf(doc.spaceId),
       durationMinutes: doc.durationMinutes ?? null,
-      cost: doc.cost ?? null,
+      ...costsOf(doc),
       membersOnly: !!doc.membersOnly,
       registration: registrationOf(doc),
       ...seatsOf(doc),
@@ -287,7 +297,7 @@ export const buildDirectory = ({
     workshop: entryId(e.workshopId),
     group: entryId(e.groupId),
     space: spaceOf(e.spaceId),
-    cost: e.cost ?? null,
+    ...costsOf(e),
     membersOnly: !!e.membersOnly,
     registration: registrationOf(e),
     ...seatsOf(e, { left: true }),

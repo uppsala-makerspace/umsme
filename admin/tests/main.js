@@ -3,6 +3,7 @@ import "./accounting.tests";
 import "./categoriesMigration.tests";
 import "./rfid.tests";
 import "./liabilityDates.tests";
+import "./eventPayments.tests";
 import "./userMerge.tests";
 import "./mergeRequests.tests";
 import "./stats.tests";

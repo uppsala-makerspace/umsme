@@ -34,7 +34,8 @@ export const SHARED_FIELDS = [
   "slackChannel",
   "contactEmail",
   "durationMinutes",
-  "cost",
+  "memberStoreItemId",
+  "nonMemberStoreItemId",
   "membersOnly",
   "published",
   "hostsPublished",
@@ -161,9 +162,25 @@ export const takesRegistrations = (event) => (event?.registration || "none") !==
 export const seatsLeft = (event, seatsTaken = 0) =>
   (event?.maxSeats ? Math.max(0, event.maxSeats - seatsTaken) : Infinity);
 
-/** Whether one may sign up now: it takes registrations, is not called off and has not started. */
+/**
+ * Whether one may sign up now: it takes registrations, is not called off,
+ * and its day (Swedish time) has not ended, so that those who come without
+ * having signed up can do so there and afterwards; but not once the hosts
+ * have closed the attendance.
+ */
 export const registrationOpen = (event, now = new Date()) =>
-  takesRegistrations(event) && event.status !== "cancelled" && event.start > now;
+  takesRegistrations(event) && event.status !== "cancelled" && !event.attendanceClosedAt
+  && now < zonedDayAt(event.start, 1);
+
+/** Whether an event has started: who signs up then gets a seat or nothing, no place in a queue. */
+export const hasStarted = (event, now = new Date()) => event.start <= now;
+
+/**
+ * The web shop item one pays with for an event (resolved), as a member with
+ * a membership now or as anyone else; null when it is free for them.
+ */
+export const storeItemFor = (event, { hasMembership }) =>
+  (hasMembership ? event?.memberStoreItemId : event?.nonMemberStoreItemId) || null;
 
 /**
  * An event's status from its registrations: called off stays so; one waiting

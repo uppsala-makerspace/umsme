@@ -69,9 +69,11 @@ Vi vill kunna:
   (`targetCertificateId`) är det aktiviteten syftar till, och delas ut på ett av
   två sätt: automatiskt vid närvaro, eller av en host i det befintliga
   intygsflödet efter att deltagaren visat att hen kan momenten.
-- **Betalning ingår inte i grundmodellen.** `cost` är ett fält; kopplingen till
-  webbshoppen (en aktivitet med kostnad är i praktiken en `StoreItem`) kommer när
-  behovet är verkligt.
+- **Betalning sker i webbshoppen.** Aktiviteten, eller ett tillfälle, anger en
+  vara för medlemmar (`memberStoreItemId`) och en för övriga
+  (`nonMemberStoreItemId`); saknas varan är det gratis för den gruppen. Ett köp
+  kan bära tillfället det betalar för (`eventId`), och värden ser vilka som
+  betalat (`common/server/activities/eventPayments.js`). Fältet `cost` är borttaget.
 
 ## Datamodell
 
@@ -93,7 +95,8 @@ regler (överskrivning, kapacitet, kö, incheckning, behörighet) i
 | `slackChannel`, `contactEmail` | String, optional | inga standardvärden |
 | `durationMinutes` | Number | normal längd |
 | `minSeats`, `maxSeats` | Number, optional | eventet kan skriva över |
-| `cost` | Number, optional | kronor; ingen betalning kopplad än |
+| `memberStoreItemId` | String, optional | vara i webbshoppen för medlemmar; saknas: gratis |
+| `nonMemberStoreItemId` | String, optional | vara i webbshoppen för övriga; saknas: gratis |
 | `membersOnly` | Boolean | visningsuppgift för aktiviteter *utan* anmälan; anmälan förutsätter alltid medlemskap |
 | `registration` | `none \| optional \| required` | "ingen / kan / måste anmäla sig" |
 | `queueAllowed` | Boolean | kö när fullt |

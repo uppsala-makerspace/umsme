@@ -5,6 +5,7 @@ import { Activities } from "/imports/common/collections/activities";
 import { Events } from "/imports/common/collections/events";
 import { Members } from "/imports/common/collections/members";
 import { Categories } from "/imports/common/collections/categories";
+import { StoreItems } from "/imports/common/collections/storeItems";
 import { adminBaseUrl } from "/imports/common/lib/links";
 import { buildDirectory } from "/imports/common/lib/publicDirectory";
 import { resolveEvent } from "/imports/common/lib/activityRules";
@@ -97,6 +98,11 @@ export const makePublicDirectoryHandler = () => async (req, res) => {
     ? await Members.find({ _id: { $in: hostIds } }, { fields: { name: 1 } }).fetchAsync()
     : []).map((m) => [m._id, m.name]));
 
+  // The fixed prices of the web shop items on sale, for what taking part costs.
+  const itemPrices = Object.fromEntries((await StoreItems.find(
+    { status: "available", price: { $type: "number" } }, { fields: { price: 1 } },
+  ).fetchAsync()).map((i) => [i._id, i.price]));
+
   const directory = buildDirectory({
     workshops,
     groups,
@@ -107,6 +113,7 @@ export const makePublicDirectoryHandler = () => async (req, res) => {
     events,
     categories,
     memberNames,
+    itemPrices,
     now,
   });
 

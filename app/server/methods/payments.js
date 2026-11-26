@@ -6,6 +6,7 @@ import { check, Match } from "meteor/check";
 import { initiatedPayments } from "/imports/common/collections/initiatedPayments.js";
 import { StoreItems } from "/imports/common/collections/storeItems";
 import { purchasedItem } from "./store";
+import { paidEventSummary } from "/imports/common/server/activities/eventPayments";
 import { findMemberForUser, sanitizeForSwish } from "/server/methods/utils";
 import { loadJson } from "/imports/common/server/configLoader";
 import { memberStatus } from "/imports/common/lib/utils";
@@ -197,7 +198,11 @@ Meteor.methods({
       amount: payment.amount,
       paymentType: payment.paymentType,
       kind,
-      ...(kind === "storeItem" ? { item, comment: payment.comment || null } : {}),
+      ...(kind === "storeItem" ? {
+        item,
+        comment: payment.comment || null,
+        event: payment.eventId ? await paidEventSummary(payment.eventId) : null,
+      } : {}),
       createdAt: payment.createdAt,
       resolvedAt: payment.resolvedAt,
       error: payment.error,

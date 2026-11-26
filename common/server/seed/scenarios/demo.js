@@ -9,6 +9,7 @@
  */
 import { Meteor } from 'meteor/meteor';
 import { Members } from '/imports/common/collections/members';
+import { Activities } from '/imports/common/collections/activities';
 import { formatRfid } from '/imports/common/lib/rfid';
 import { Payments } from '/imports/common/collections/payments';
 import { Groups } from '/imports/common/collections/groups';
@@ -367,9 +368,10 @@ export const buildDemo = async ({ random, people, now }) => {
   // Past ones attended (attendance closed), the next one full with a queue,
   // the one after with a couple signed up.
   const participants = (count, exclude = []) => pickMembers(labMembers, count, [personas.member._id, personas.base._id, ...exclude]);
+  const woodIntroEvents = {};
   for (const n of [-42, -28, -14, 0, 14, 28, 42]) {
     const start = at(n + 3, 18);
-    const eventId = await makeEvent({
+    const eventId = woodIntroEvents[n] = await makeEvent({
       activity: woodIntro, start, hostMemberIds: [personas.groupLeader._id, ...(n % 28 === 0 ? [personas.steering._id] : [])],
       ...(n === 28 ? { status: 'cancelled' } : {}), createdAt: days(n - 20),
       // One of them decided for English, for those who signed up.
@@ -464,6 +466,20 @@ export const buildDemo = async ({ random, people, now }) => {
       at: days(-random.int(1, 500)), amount: item.price || random.pick([50, 100, 200, 500]),
     });
   }
+
+  // Paying for the wood workshop introduction: members 100 kr, others 200, in
+  // the web shop. Maja has paid for the next one, Bertil for the past one.
+  const memberFee = await storeItem({
+    code: 'introm', name: { sv: 'Introduktion, medlem', en: 'Introduction, member' }, price: 100,
+    requiresMembership: true, bookkeepingAccount: '3012', workshopIds: [workshops.wood], sortOrder: 4,
+  });
+  const fee = await storeItem({
+    code: 'intro', name: { sv: 'Introduktion', en: 'Introduction' }, price: 200,
+    bookkeepingAccount: '3012', workshopIds: [workshops.wood], sortOrder: 5,
+  });
+  await Activities.updateAsync(woodIntro._id, { $set: { memberStoreItemId: memberFee, nonMemberStoreItemId: fee } });
+  await makePurchase(personas.member, { _id: memberFee, code: 'introm', price: 100 }, { at: days(-1), eventId: woodIntroEvents[0] });
+  await makePurchase(personas.board, { _id: memberFee, code: 'introm', price: 100 }, { at: days(-12), eventId: woodIntroEvents[-14], comment: 'Till en vän' });
 
   // --- Bank rows waiting to be matched --------------------------------------
   const unmatched = [

@@ -69,6 +69,18 @@ describe('Webshop purchase callbacks', function () {
     assert.strictEqual(payment.comment, 'Anna Andersson');
   });
 
+  it('WS-009: carries the event the purchase pays for onto the payment', async function () {
+    const memberId = await createTestMember();
+    const item = await createTestStoreItem({ code: 'kursavg', price: 100 });
+    const swishId = 'ws-009-' + Date.now();
+    await createInitiatedPurchase(memberId, swishId, item, { amount: 100, eventId: 'event-ws-009' });
+
+    await postCallback(paidBody(swishId, 100));
+
+    const payment = await Payments.findOneAsync({ member: memberId });
+    assert.strictEqual(payment.eventId, 'event-ws-009');
+  });
+
   it('WS-003: omits comment rather than storing an empty one', async function () {
     const memberId = await createTestMember();
     const item = await createTestStoreItem({ code: 'lera' });

@@ -72,9 +72,11 @@ AddAttendee.propTypes = {
  * gives (`certificate`), who holds it or has asked for it, and for a host who
  * may certify it a way to the request through which they certify or comment
  * (and back to `returnTo`); and a warning when none of the hosts may.
+ * Who has paid for it in the web shop is marked; those who paid without
+ * signing up (`otherPayers`) follow below the list.
  */
 const ParticipantList = ({
-  participants, attendance, takesRegistrations = true, busy, onAttended, onClose,
+  participants, otherPayers = [], attendance, takesRegistrations = true, busy, onAttended, onClose,
   certificate = null, returnTo = null, onCertify, onFindMembers, onAddAttendee,
 }) => {
   const { t, i18n } = useTranslation();
@@ -160,6 +162,9 @@ const ParticipantList = ({
               <li key={p.memberId} className="py-2 border-b border-gray-100">
                 <div className="flex items-center gap-2">
                   <span className="flex-1 min-w-0">{p.name}</span>
+                  {p.paid && (
+                    <span className="text-xs font-semibold rounded-full py-0.5 px-2 bg-green-100 text-green-800">{t("participantPaid")}</span>
+                  )}
                   <StatePill state={p.state} />
                 </div>
                 {p.info && <span className="block text-xs text-gray-500">{p.info}</span>}
@@ -174,6 +179,22 @@ const ParticipantList = ({
           })}
         </ul>
       )}
+      {otherPayers?.length > 0 && (
+        <div className="mt-3 pt-3 border-t border-gray-100">
+          <h4 className="m-0 mb-1 text-sm font-semibold text-gray-700">{t("participantsOtherPayers")}</h4>
+          <ul className="list-none p-0 m-0">
+            {otherPayers.map((p, i) => (
+              <li key={i} className="py-1 text-sm">
+                <span className="flex items-center gap-2">
+                  <span className="flex-1 min-w-0">{p.name}</span>
+                  <span className="text-xs font-semibold rounded-full py-0.5 px-2 bg-green-100 text-green-800">{t("participantPaid")}</span>
+                </span>
+                {p.comment && <span className="block text-xs text-gray-500">{p.comment}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {recording && onFindMembers && (
         <AddAttendee byName={!!attendance.searchByName} busy={busy} onFind={onFindMembers} onAdd={onAddAttendee} />
       )}
@@ -186,6 +207,7 @@ ParticipantList.propTypes = {
   // Without registration nobody signs up, which is said rather than "nobody yet".
   takesRegistrations: PropTypes.bool,
   participants: PropTypes.array,
+  otherPayers: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string, amount: PropTypes.number, comment: PropTypes.string })),
   attendance: PropTypes.object,
   busy: PropTypes.bool,
   onAttended: PropTypes.func,

@@ -7,9 +7,11 @@ import { initiatedPayments } from "/imports/common/collections/initiatedPayments
 import { Workshops } from "/imports/common/collections/workshops";
 import { findMemberForUser, sanitizeForSwish, canSeeWorkshopRevenue } from "/server/methods/utils";
 import { summarizeRevenue, revenueYears } from "/imports/common/lib/storeRevenue";
-import { memberStatus } from "/imports/common/lib/utils";
 import { amountFor, commentFor, canBuy, swishMessageFor } from "/imports/common/lib/storeRules";
 import { storeItemImageUrlFor } from "/imports/common/server/workshopImage";
+import {
+  hasMembershipNow, eventsForItem, checkEventForItem, paidBy, paidEventSummary,
+} from "/imports/common/server/activities/eventPayments";
 import {
   isSwishDisabled,
   checkPaymentServiceAlive,
@@ -37,16 +39,6 @@ const publicItem = (item) => ({
   imageUrl: storeItemImageUrlFor(item),
 });
 
-/**
- * Whether the member has any current membership. memberStatus computes `type`
- * against today and already resolves a family dependent through the paying
- * member, so this needs no special case for families. Lab-only counts: someone
- * with current lab access is certainly entitled to buy clay.
- */
-const hasMembershipNow = async (member) => {
-  const { type } = await memberStatus(member);
-  return type !== "none";
-};
 
 const requireMember = async () => {
   const member = await findMemberForUser();
@@ -89,15 +81,23 @@ Meteor.methods({
     }));
   },
 
-  /** One item, by its public code. */
-  async "store.getItem"(code) {
+  /**
+   * One item, by its public code, and the events a purchase of it may be for
+   * (eventsForItem): the day's events using it, and `eventId`, the one the
+   * buyer came from; each with whether the member has paid for it already.
+   */
+  async "store.getItem"(code, eventId) {
     check(code, String);
+    check(eventId, Match.Optional(Match.Maybe(String)));
     const member = await requireMember();
     const item = await StoreItems.findOneAsync({ code, status: "available" });
     if (!item) throw new Meteor.Error("not-found", "No such item");
+    const events = await eventsForItem(item, { eventId: eventId || null });
+    const paid = await paidBy(events.map((e) => e._id), member._id);
     return {
       ...publicItem(item),
       canBuy: canBuy(item, { hasMembership: await hasMembershipNow(member) }),
+      events: events.map((e) => ({ _id: e._id, name: e.name, start: e.start, end: e.end, paid: paid.has(e._id) })),
     };
   },
 
@@ -114,8 +114,9 @@ Meteor.methods({
     check(options, Match.Optional({
       amount: Match.Optional(Match.OneOf(Number, String, null, undefined)),
       comment: Match.Optional(Match.OneOf(String, null, undefined)),
+      eventId: Match.Optional(Match.OneOf(String, null, undefined)),
     }));
-    const { amount: requestedAmount, comment: rawComment } = options || {};
+    const { amount: requestedAmount, comment: rawComment, eventId } = options || {};
 
     // Refuse before the buyer pays if the callback host is down, or Swish's
     // confirmation would land nowhere.
@@ -141,6 +142,8 @@ Meteor.methods({
     if (priced.error) throw new Meteor.Error(priced.error, "Invalid amount");
     const commented = commentFor(item, rawComment);
     if (commented.error) throw new Meteor.Error(commented.error, "Comment required");
+    // The event it pays for, when the buyer chose one: it must use this item.
+    if (eventId) await checkEventForItem(eventId, item);
 
     const externalId = randomUUID().replace(/-/g, "").toUpperCase();
     await initiatedPayments.insertAsync({
@@ -153,6 +156,7 @@ Meteor.methods({
       storeItem: item._id,
       itemCode: item.code,
       ...(commented.comment ? { comment: commented.comment } : {}),
+      ...(eventId ? { eventId } : {}),
     });
 
     return requestSwishPayment({
@@ -257,6 +261,8 @@ Meteor.methods({
         itemCode: payment.itemCode || null,
       },
       item: purchasedItem(item),
+      // The event it paid for, when there is one.
+      event: payment.eventId ? await paidEventSummary(payment.eventId) : null,
       memberName: member.name,
     };
   },

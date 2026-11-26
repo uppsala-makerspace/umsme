@@ -4,6 +4,7 @@ import { Workshops } from '/imports/common/collections/workshops';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Categories } from '/imports/common/collections/categories';
 import { Certificates } from '/imports/common/collections/certificates';
+import { StoreItems } from '/imports/common/collections/storeItems';
 import { REGISTRATIONS, CHECK_INS, LANGUAGES } from '/imports/common/lib/activityRules';
 import { parseClock } from '/imports/common/lib/days';
 import { setEntityImage, clearEntityImage } from '/imports/common/server/entityImage';
@@ -52,7 +53,8 @@ export const sharedChanges = async (fields, { inherit }) => {
     slackChannel: text(fields.slackChannel),
     contactEmail: text(fields.contactEmail),
     durationMinutes,
-    cost: positive(fields.cost, 'The cost'),
+    memberStoreItemId: await exists(StoreItems, text(fields.memberStoreItemId), 'store-item'),
+    nonMemberStoreItemId: await exists(StoreItems, text(fields.nonMemberStoreItemId), 'store-item'),
     membersOnly: flag(fields.membersOnly),
     published: flag(fields.published),
     hostsPublished: flag(fields.hostsPublished),

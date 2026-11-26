@@ -51,7 +51,10 @@ const activityFields = ({ required }) => ({
   slackChannel: { label: "Slack channel", type: String, max: 80, optional: true },
   contactEmail: { label: "Contact email", type: String, max: 200, optional: true },
   durationMinutes: { label: "Duration (minutes)", type: Number, min: 1, optional: true },
-  cost: { label: "Cost (kr)", type: Number, min: 0, optional: true },
+  // What taking part costs: the web shop item members pay with, and the one
+  // others pay with; none is free for that group (storeItemFor in activityRules.js).
+  memberStoreItemId: { label: "Web shop item for members", type: String, max: 50, optional: true },
+  nonMemberStoreItemId: { label: "Web shop item for non-members", type: String, max: 50, optional: true },
   membersOnly: { label: "For members only", type: Boolean, optional: true },
   published: { label: "Shown on the website", type: Boolean, optional: true },
   // Whether the hosts' first names go to the website with the event; never
@@ -108,6 +111,8 @@ export const models = {
     storeItem: { label: "Store item", type: String, max: 20, optional: true },
     itemCode: { label: "Item code", type: String, max: 12, optional: true },
     comment: { label: "Comment", type: String, max: 200, optional: true },
+    // The event a purchase pays for, when the buyer chose one (common/server/activities/eventPayments.js).
+    eventId: { label: "Event", type: String, max: 50, optional: true },
     errorCode: { label: "Error code", type: String, max: 20, optional: true },
     errorMessage: { label: "Error message", type: String, max: 200, optional: true },
   },
@@ -578,6 +583,8 @@ export const models = {
     storeItem: { label: "Store item", type: String, max: 20, optional: true, autoform: { readonly: true } },
     itemCode: { label: "Item code", type: String, max: 12, optional: true, autoform: { readonly: true } },
     comment: { label: "Buyer comment", type: String, max: 200, optional: true },
+    // The event a purchase pays for, carried over from the initiated payment.
+    eventId: { label: "Event", type: String, max: 50, optional: true, autoform: { readonly: true } },
   },
   lockusers: {
     name: { label: "Member", type: String, max: 40 },

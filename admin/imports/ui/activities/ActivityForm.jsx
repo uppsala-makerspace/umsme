@@ -42,7 +42,7 @@ const TABS = [['details', 'Details'], ['image', 'Image'], ['events', 'Events']];
  *   `matching` are the free-standing events with its name: null when not looked for.
  */
 export const ActivityForm = ({
-  isNew, activity, events = [], values, onChange, onSave, busy = false, error, notice, groups, categories, certificates = [],
+  isNew, activity, events = [], values, onChange, onSave, busy = false, error, notice, groups, categories, certificates = [], storeItems = [],
   workshopOptions, spaceOptions, groupName, groupWorkshops = {}, imageUrl, onUploadImage, onRemoveImage, uploading = false, onDelete,
   tab = 'details', onTab, interestCount, matching = null, onFindMatching, onLinkMatching, onCloseMatching,
 }) => {
@@ -65,7 +65,7 @@ export const ActivityForm = ({
           <option value="activityEditors">Those who may change the activity</option>
         </TextField>
       </FormCard>
-      <SharedFields values={values} onChange={onChange} categories={categories} workshopOptions={workshopOptions} spaceOptions={spaceOptions} certificates={certificates}
+      <SharedFields values={values} onChange={onChange} categories={categories} workshopOptions={workshopOptions} spaceOptions={spaceOptions} certificates={certificates} storeItems={storeItems}
         groupWorkshops={groupWorkshops}
         afterDescription={<VisibilityFields values={values} onChange={onChange} />} />
       <RegistrationFields values={values} onChange={onChange} />

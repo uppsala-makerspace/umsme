@@ -12,7 +12,22 @@ import { LANGUAGE_KEYS } from "./languages";
  * group, category, the language, where, how long, the cost, who it is for, the certificate
  * it asks for and the one it gives, and whom to ask.
  */
-const Facts = ({ item, kind, slackTeam, slackChannelIds }) => {
+/**
+ * What taking part costs, from its web shop items (`prices`, as eventPrices
+ * gives it): one price when members and others pay alike, else both.
+ */
+export const costText = (prices, t) => {
+  const one = (price) => {
+    if (!price) return t("activityFree");
+    return price.chosen ? t("activityCostChosen") : t("activityCost", { cost: price.amount });
+  };
+  const members = prices?.members || null;
+  const others = prices?.nonMembers || null;
+  if (JSON.stringify(members) === JSON.stringify(others)) return one(members);
+  return t("activityCostSplit", { members: one(members), others: one(others) });
+};
+
+const Facts = ({ item, kind, prices, slackTeam, slackChannelIds }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const rows = [
@@ -25,7 +40,7 @@ const Facts = ({ item, kind, slackTeam, slackChannelIds }) => {
       <Link to={`/workshops/${item.workshopId}`} className="text-brand-green no-underline hover:underline">{localized(item.workshopName, lang)}</Link>],
     item.spaceName && [t("activityFieldSpace"), localized(item.spaceName, lang)],
     item.durationMinutes && [t("activityFactDuration"), t("activityDuration", { minutes: item.durationMinutes })],
-    [t("activityFactCost"), item.cost ? t("activityCost", { cost: item.cost }) : t("activityFree")],
+    [t("activityFactCost"), costText(prices, t)],
     [t("activityFactWho"), item.membersOnly ? t("activityMembersOnly") : t("activityOpenToAll")],
     item.requiredCertificate && [t("activityFactCertificate"),
       <Link to={`/certificates/${item.requiredCertificate._id}`} className="text-brand-green no-underline hover:underline">
@@ -59,6 +74,7 @@ const Facts = ({ item, kind, slackTeam, slackChannelIds }) => {
 Facts.propTypes = {
   item: PropTypes.object.isRequired,
   kind: PropTypes.oneOf(["activity", "event"]).isRequired,
+  prices: PropTypes.object,
   slackTeam: PropTypes.string,
   slackChannelIds: PropTypes.object,
 };

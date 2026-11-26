@@ -396,6 +396,20 @@ describe('publicDirectory', function () {
       assert.strictEqual(byId(directory().entries, 'glasintro').workshop, undefined);
     });
 
+    it('gives the costs from the web shop items: for anyone, and for members; none when free or one\'s own amount', function () {
+      const activities = [
+        { ...ACTIVITIES[0], memberStoreItemId: 'i-m', nonMemberStoreItemId: 'i-n' },
+        { ...ACTIVITIES[2], memberStoreItemId: 'i-chosen' },
+      ];
+      const built = buildAll({ activities, events: EVENTS, categories: CATEGORIES, now, imageUrlFor, itemPrices: { 'i-m': 100, 'i-n': 150 } });
+      const intro = byId(built.entries, 'textilintro');
+      assert.strictEqual(intro.cost, 150);
+      assert.strictEqual(intro.memberCost, 100);
+      const glass = byId(built.entries, 'glasintro');
+      assert.strictEqual(glass.cost, undefined);
+      assert.strictEqual(glass.memberCost, undefined);
+    });
+
     it('gives an event a language only when it differs from the activity', function () {
       const intro = byId(directory().entries, 'textilintro');
       const languages = intro.events.map((e) => e.language);

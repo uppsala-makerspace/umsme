@@ -7,7 +7,7 @@ import { recordChange } from '/imports/common/server/auditLog';
 import {
   HOLDING, PENDING, resolveEvent, registrationOpen, statusFor, seatsLeft,
   mayWithdraw, mayTakeSeat, mayCheckIn, checkInApplies, checkInWindow, checkInClosed, lastCallDue, takesRegistrations, registerAgainAt,
-  attendanceOpen,
+  attendanceOpen, hasStarted,
 } from '/imports/common/lib/activityRules';
 import { Certificates } from '/imports/common/collections/certificates';
 import { canCertify } from '/imports/common/server/certificates/canCertify';
@@ -87,7 +87,9 @@ const offerFreedSeats = async (eventId, freed) => {
  *
  * @param {{ info?: string, userId: string, override?: boolean }} options
  *   With `override` (board/admin adding someone) neither the certificate nor
- *   the information is asked for, and it may be after the start.
+ *   the information is asked for, and it may be after the event's day.
+ *   Others may sign up until the end of the day the event starts
+ *   (registrationOpen), after the start for a seat only.
  * @returns {Promise<string>} the registration's state: approved, checkedIn or queued
  */
 export const register = async (eventId, memberId, { info = '', userId, override = false, now = new Date() }) => {
@@ -95,7 +97,7 @@ export const register = async (eventId, memberId, { info = '', userId, override 
   if (!takesRegistrations(resolved) || resolved.status === 'cancelled') {
     throw new Meteor.Error('closed', 'The event takes no registrations');
   }
-  if (!override && !registrationOpen(resolved, now)) throw new Meteor.Error('closed', 'The event has started');
+  if (!override && !registrationOpen(resolved, now)) throw new Meteor.Error('closed', 'Registration has closed');
   const text = (info || '').trim();
   if (!override && resolved.infoRequired && !text) throw new Meteor.Error('info-required', 'The event asks for some information');
   if (!override && resolved.requiredCertificateId && !(await hasValidCertificate(memberId, resolved.requiredCertificateId, now))) {
@@ -110,7 +112,9 @@ export const register = async (eventId, memberId, { info = '', userId, override 
   }
 
   // A free seat goes to whoever comes first; the queue has no precedence, it is told when seats free up.
-  let state = (await takeSeatOf(resolved)) ? 'approved' : (resolved.queueAllowed ? 'queued' : 'full');
+  // Once it has started (one may sign up for the rest of its day) there is no queue to wait in.
+  const queue = resolved.queueAllowed && !hasStarted(resolved, now);
+  let state = (await takeSeatOf(resolved)) ? 'approved' : (queue ? 'queued' : 'full');
   if (state === 'full') throw new Meteor.Error('full', 'The event is full');
   // So near the start that check-in has closed: taking the seat is the commitment.
   if (state === 'approved' && checkInClosed(resolved, now)) state = 'checkedIn';

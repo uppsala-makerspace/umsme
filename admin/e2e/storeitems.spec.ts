@@ -146,4 +146,12 @@ test.describe('Store items', () => {
     await expect(page.getByText(/2 purchase/i)).toContainText('300 kr');
     await expect(itemRows(page)).toHaveCount(2);
   });
+
+  test('a purchase for an event says which, with a link to it', async ({ page }) => {
+    await openItem(page, 'E2E kursavgift medlem');
+    await openTab(page, /^purchases/i);
+    await itemRows(page).filter({ hasText: 'Fredrik Familj' }).first().click();
+    await expect(page.getByText(/For the event:/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /E2E betald kurs/ })).toBeVisible();
+  });
 });

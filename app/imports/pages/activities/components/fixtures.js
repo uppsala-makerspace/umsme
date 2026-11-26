@@ -5,12 +5,12 @@ export const intro = {
   description: { sv: "Säkerhet, maskiner och rutiner i **träverkstaden**." },
   groupId: "g1", groupName: { sv: "Styrgrupp Träverkstaden" }, categoryName: { sv: "Kurs och introduktion" }, language: "sv",
   workshopId: "w1", workshopName: { sv: "Träverkstaden" }, spaceName: { sv: "Träverkstaden" },
-  slackChannel: "traverkstaden", contactEmail: null, durationMinutes: 120, cost: null, membersOnly: true, imageUrl: null,
+  slackChannel: "traverkstaden", contactEmail: null, durationMinutes: 120, membersOnly: true, imageUrl: null,
 };
 export const fika = {
   _id: "a2", name: { sv: "Pysselfika" }, description: { sv: "Ta med ett projekt." }, groupId: "g2",
   groupName: { sv: "Lokalgruppen" }, categoryName: { sv: "Socialt" }, spaceName: { sv: "Stora rummet" },
-  durationMinutes: 180, cost: 20, membersOnly: false, imageUrl: null,
+  durationMinutes: 180, membersOnly: false, imageUrl: null,
 };
 export const events = [
   { ...intro, _id: "e1", activityId: "a1", start: at(19, 18), end: at(19, 20), status: "confirmed", hostMemberIds: ["m1"] },

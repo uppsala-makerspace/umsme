@@ -67,6 +67,12 @@ const SharedFields = ({ values, onChange, choices, inherited = null, event = fal
   const flag = (name, label) => <FlagField name={name} label={label} values={values} onChange={onChange} inherited={inherited} event={event} />;
 
   const certificates = choices.certificates || [];
+  // The web shop's items on sale, with their price.
+  const storeItems = choices.storeItems || [];
+  const itemOptions = storeItems.map((i) => ({
+    value: i._id,
+    label: `${localized(i.name, lang) || i._id} (${i.price === null ? t("activityItemChosenAmount") : t("activityCost", { cost: i.price })})`,
+  }));
 
   return (
     <>
@@ -93,7 +99,13 @@ const SharedFields = ({ values, onChange, choices, inherited = null, event = fal
           {usual !== null
             ? <TextField id="activity-duration" label={t("activityFieldDuration")} hint={t("activityFieldDurationFromTimes")} value={String(usual)} onChange={() => {}} disabled />
             : <TextField label={t("activityFieldDuration")} inputMode="numeric" {...text("durationMinutes", "durationMinutes")} />}
-          <TextField label={t("activityFieldCost")} inputMode="decimal" {...text("cost", "cost")} />
+        </Row>
+        {/* What taking part costs: paid in the web shop, members with one item, others with another; none is free. */}
+        <Row>
+          {[["memberStoreItemId", "activityFieldMemberItem"], ["nonMemberStoreItemId", "activityFieldNonMemberItem"]].map(([field, label]) => (
+            <SelectField key={field} id={`activity-${field}`} label={t(label)} hint={t("activityFieldItemHint")} value={values[field]} onChange={set(field)}
+              empty={none(field, storeItems, "activityFieldFree")} options={itemOptions} />
+          ))}
         </Row>
       </Card>
       {afterDescription}

@@ -5,12 +5,13 @@ import { useTranslation } from "react-i18next";
 import MainContent from "../../components/MainContent";
 import Loader from "../../components/Loader";
 import { localized } from "/imports/common/lib/groupRules";
+import { eventWhen } from "../activities/components/format";
 
 /**
  * The landing page for one webshop purchase — the counterpart to
  * membershipDetail, which a membership payment keeps using.
  */
-const PaymentDetail = ({ loading, error, payment, item, memberName }) => {
+const PaymentDetail = ({ loading, error, payment, item, event = null, memberName }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
 
@@ -76,6 +77,14 @@ const PaymentDetail = ({ loading, error, payment, item, memberName }) => {
         {memberName && (
           <div>
             <span className="font-semibold">{t("paymentName")}:</span> {memberName}
+          </div>
+        )}
+        {event && (
+          <div>
+            <span className="font-semibold">{t("storePaidForEvent")}:</span>{" "}
+            <Link to={`/events/${event._id}`} className="text-brand-green no-underline hover:underline">
+              {localized(event.name, lang)}, {eventWhen(event, lang)}
+            </Link>
           </div>
         )}
         {payment.comment && (

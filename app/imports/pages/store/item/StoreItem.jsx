@@ -8,10 +8,15 @@ import Markdown from "../../../components/Markdown";
 import Input from "../../../components/Input";
 import { localized } from "/imports/common/lib/groupRules";
 import { hasFixedPrice } from "/imports/common/lib/storeRules";
+import { eventWhen } from "../../activities/components/format";
 
 /**
  * One item, and the form for buying it: the amount when the buyer sets it, the
- * comment when the item asks for one, the terms, and the Swish method.
+ * comment when the item asks for one, the terms, and the Swish method. When
+ * events are paid for with it (`item.events`: the day's, and `eventId`, the
+ * one the buyer came from), which one the purchase is for, that one or the
+ * day's only one chosen to begin with; and a warning when the buyer has paid
+ * for the chosen one already (they may pay again, for a friend say).
  *
  * Everything validated here is validated again on the server — this is guidance
  * for the buyer, not the control.
@@ -23,6 +28,7 @@ const StoreItem = ({
   termsContent,
   isPaying,
   disabledMessage,
+  eventId = null,
   onBuy,
 }) => {
   const { t, i18n } = useTranslation();
@@ -32,6 +38,8 @@ const StoreItem = ({
   const [method, setMethod] = useState("deeplink");
   const [showTerms, setShowTerms] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  // The event chosen; undefined until the buyer chooses, which is then the default below.
+  const [chosenEvent, setChosenEvent] = useState(undefined);
 
   if (loading) {
     return (
@@ -58,6 +66,10 @@ const StoreItem = ({
       (item.minPrice === null || numericAmount >= item.minPrice) &&
       (item.maxPrice === null || numericAmount <= item.maxPrice));
   const commentOk = !item.commentRequired || comment.trim().length > 0;
+  const events = item.events || [];
+  const defaultEvent = events.find((e) => e._id === eventId)?._id || (events.length === 1 ? events[0]._id : "");
+  const forEvent = chosenEvent === undefined ? defaultEvent : chosenEvent;
+  const paidAlready = events.find((e) => e._id === forEvent)?.paid;
   const canSubmit = item.canBuy && amountOk && commentOk && accepted && !isPaying;
 
   const bounds = [
@@ -118,6 +130,28 @@ const StoreItem = ({
               {bounds && <p className="text-sm text-gray-500 mt-1">{bounds}</p>}
               {amount !== "" && !amountOk && (
                 <p className="text-sm text-red-600 mt-1">{t("storeAmountInvalid")}</p>
+              )}
+            </div>
+          )}
+
+          {events.length > 0 && (
+            <div>
+              <label htmlFor="storeEvent" className="block font-semibold mb-1">{t("storeForEvent")}</label>
+              <select
+                id="storeEvent"
+                value={forEvent}
+                onChange={(e) => setChosenEvent(e.target.value)}
+                className="bg-surface border border-black rounded py-2.5 px-3 text-base w-full box-border"
+              >
+                <option value="">{t("storeNoEvent")}</option>
+                {events.map((e) => (
+                  <option key={e._id} value={e._id}>{`${localized(e.name, lang)}, ${eventWhen(e, lang)}`}</option>
+                ))}
+              </select>
+              {paidAlready && (
+                <p role="status" className="m-0 mt-2 text-sm rounded bg-amber-50 border border-amber-200 text-amber-900 p-2">
+                  {t("storeEventPaidAlready")}
+                </p>
               )}
             </div>
           )}
@@ -193,6 +227,7 @@ const StoreItem = ({
               onBuy?.(method, {
                 amount: buyerSetsAmount ? numericAmount : undefined,
                 comment: comment.trim() || undefined,
+                eventId: forEvent || undefined,
               })
             }
           >
@@ -242,6 +277,7 @@ StoreItem.propTypes = {
   termsContent: PropTypes.string,
   isPaying: PropTypes.bool,
   disabledMessage: PropTypes.string,
+  eventId: PropTypes.string,
   onBuy: PropTypes.func,
 };
 

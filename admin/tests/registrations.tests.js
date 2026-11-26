@@ -170,11 +170,29 @@ describe('event registrations', function () {
     assert.strictEqual(await register(id, b, { userId, override: true }), 'approved');
   });
 
-  it('takes no registrations without registration, when called off, or once started', async function () {
+  it('takes no registrations without registration, or after the day it starts', async function () {
     const none = await makeEvent({ registration: 'none' });
     await rejects(register(none, a, { userId }), 'closed');
-    const started = await makeEvent({ start: inHours(-1) });
-    await rejects(register(started, a, { userId }), 'closed');
+    // Noon today, Swedish time: one may sign up at one, not after midnight.
+    const noon = zonedDayAt(new Date(), 0, '12:00');
+    const started = await makeEvent({ start: noon });
+    await rejects(register(started, a, { userId, now: new Date(zonedDayAt(noon, 1).getTime() + 60000) }), 'closed');
+    assert.strictEqual(await register(started, a, { userId, now: new Date(noon.getTime() + HOUR) }), 'approved');
+  });
+
+  it('after the start gives a seat or nothing, no place in the queue', async function () {
+    const noon = zonedDayAt(new Date(), 0, '12:00');
+    const id = await makeEvent({ start: noon, maxSeats: 1, queueAllowed: true });
+    const later = new Date(noon.getTime() + HOUR);
+    assert.strictEqual(await register(id, a, { userId, now: later }), 'approved');
+    await rejects(register(id, b, { userId, now: later }), 'full');
+  });
+
+  it('takes no registrations once the hosts have closed the attendance', async function () {
+    const noon = zonedDayAt(new Date(), 0, '12:00');
+    const id = await makeEvent({ start: noon });
+    await Events.updateAsync(id, { $set: { attendanceClosedAt: new Date(noon.getTime() + 2 * HOUR) } });
+    await rejects(register(id, a, { userId, now: new Date(noon.getTime() + 3 * HOUR) }), 'closed');
   });
 
   it('calls off: everyone pending is told, and seats are free', async function () {

@@ -43,13 +43,15 @@ export const FlagField = ({ name, label, values, onChange, inherited = null, eve
  * @param {{ values: object, onChange: (field, value) => void, inherited?: object|null, event?: boolean,
  *           categories: Array<{ _id, name }>, workshopOptions: Array<{ value, label }>,
  *           spaceOptions: Array<{ value, label }>, certificates?: Array<{ _id, name }>,
+ *           storeItems?: Array<{ _id, name, code, price, status }>,
  *           groupWorkshops?: Object<string, string>, afterDescription?: React.ReactNode }} props
+ *   `storeItems` are what one may pay for it with: the item members pay with, and others; none is free.
  *   `event` makes the yes/no fields three-way (yes, no, as the activity) rather than checkboxes.
  *   `afterDescription` is drawn between the first card and the rest (an activity's Visibility).
  *   `groupWorkshops` (group id → workshop id) names the workshop an empty
  *   workshop field stands for: the group's (groupWorkshopIds).
  */
-export const SharedFields = ({ values, onChange, inherited = null, event = false, categories, workshopOptions, spaceOptions, certificates = [], groupWorkshops = {}, afterDescription = null }) => {
+export const SharedFields = ({ values, onChange, inherited = null, event = false, categories, workshopOptions, spaceOptions, certificates = [], storeItems = [], groupWorkshops = {}, afterDescription = null }) => {
   const from = (field, lang) => {
     const value = lang ? inherited?.[field]?.[lang] : inherited?.[field];
     return value === undefined || value === null || value === '' ? undefined : String(value);
@@ -67,6 +69,13 @@ export const SharedFields = ({ values, onChange, inherited = null, event = false
     };
   };
   const labelOf = (options, id) => options.find((o) => o.value === id)?.label || id;
+  // The web shop's items, hidden ones only when already chosen.
+  const itemOptions = storeItems
+    .filter((i) => i.status === 'available' || [values.memberStoreItemId, values.nonMemberStoreItemId, inherited?.memberStoreItemId, inherited?.nonMemberStoreItemId].includes(i._id))
+    .map((i) => ({
+      value: i._id,
+      label: `${i.name?.sv || i.code} (${typeof i.price === 'number' ? `${i.price} kr` : 'amount of one\'s choosing'})${i.status === 'available' ? '' : ', hidden'}`,
+    }));
   const none = (field, options, empty) => (inherited?.[field]
     ? `(As the activity: ${labelOf(options, inherited[field])})`
     : empty);
@@ -112,7 +121,16 @@ export const SharedFields = ({ values, onChange, inherited = null, event = false
           {usual !== null
             ? <TextField label="Duration (minutes)" fullWidth disabled value={String(usual)} helperText="From its usual times" />
             : <TextField label="Duration (minutes)" fullWidth {...text('durationMinutes', { inputMode: 'numeric' })} />}
-          <TextField label="Cost (kr)" fullWidth {...text('cost', { inputMode: 'decimal' })} />
+        </Stack>
+        {/* What taking part costs: paid in the web shop, members with one item, others with another. */}
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
+          {[['memberStoreItemId', 'Web shop item for members'], ['nonMemberStoreItemId', 'Web shop item for non-members']].map(([field, label]) => (
+            <TextField key={field} label={label} select fullWidth slotProps={native} value={values[field]} onChange={(e) => onChange(field, e.target.value)}
+              helperText="None: free. Those who come pay for it in the web shop, the event chosen.">
+              <option value="">{none(field, itemOptions, '(None: free)')}</option>
+              {itemOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </TextField>
+          ))}
         </Stack>
       </FormCard>
       {afterDescription}

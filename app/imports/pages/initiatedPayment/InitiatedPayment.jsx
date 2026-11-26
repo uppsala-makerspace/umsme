@@ -4,6 +4,7 @@ import Button from "../../components/Button";
 import MainContent from "../../components/MainContent";
 import Loader from "../../components/Loader";
 import { localized } from "/imports/common/lib/groupRules";
+import { eventWhen } from "../activities/components/format";
 
 /**
  * Pure presentation component for initiated payment status.
@@ -15,7 +16,7 @@ import { localized } from "/imports/common/lib/groupRules";
  * @param {function} props.onRetry - Callback to retry after error
  * @param {function} props.onCancel - Callback to cancel
  * @param {function} props.onBackToStart - Callback to go back to home
- * @param {{ item: { name, imageUrl }|null, amount, comment }|null} props.purchase -
+ * @param {{ item: { name, imageUrl }|null, amount, comment, event: { name, start }|null }|null} props.purchase -
  *   Set when the payment is for an item of the webshop: what is shown is then
  *   the item, not the membership.
  * @param {function} props.onPurchases - Callback to go to My purchases, after a purchase
@@ -97,6 +98,11 @@ export default function InitiatedPayment({
               <img src={purchase.item.imageUrl} alt="" className="w-32 h-32 object-cover rounded-lg" />
             )}
             <p className="text-center mt-2 mb-0">{t("purchaseApproved", { item: itemName, amount: purchase.amount })}</p>
+            {purchase.event && (
+              <p className="text-center text-gray-600 mt-0 mb-2">
+                {t("storePaidForEvent")}: {localized(purchase.event.name, i18n.language || "sv")}, {eventWhen(purchase.event, i18n.language || "sv")}
+              </p>
+            )}
             {purchase.comment && (
               <p className="text-center text-gray-600 mt-0 mb-2">{t("purchaseComment", { comment: purchase.comment })}</p>
             )}

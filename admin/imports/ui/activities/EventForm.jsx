@@ -49,7 +49,7 @@ const TABS = [['details', 'Details'], ['participants', 'Participants'], ['image'
  *   `imageUrl` is the image shown, the event's or its activity's; `ownImage` whether it is the event's.
  */
 export const EventForm = ({
-  isNew, event, activity = null, values, onChange, onSave, busy = false, error, notice, activities, groups, categories, certificates = [],
+  isNew, event, activity = null, values, onChange, onSave, busy = false, error, notice, activities, groups, categories, certificates = [], storeItems = [],
   workshopOptions, spaceOptions, groupName, groupWorkshops = {}, hosts, onAddHost, onRemoveHost, searchMembers,
   imageUrl, ownImage = false, onUploadImage, onRemoveImage, uploading = false, onDelete, tab = 'details', onTab,
   participants = null, participantCount, onMakeActivity, groupMembers = [],
@@ -108,7 +108,7 @@ export const EventForm = ({
       </FormCard>
       <SharedFields
         event values={values} onChange={onChange} inherited={values.activityId ? activity : null}
-        categories={categories} workshopOptions={workshopOptions} spaceOptions={spaceOptions} certificates={certificates}
+        categories={categories} workshopOptions={workshopOptions} spaceOptions={spaceOptions} certificates={certificates} storeItems={storeItems}
         groupWorkshops={groupWorkshops}
       />
       <RegistrationFields event values={values} onChange={onChange} inherited={values.activityId ? activity : null} />

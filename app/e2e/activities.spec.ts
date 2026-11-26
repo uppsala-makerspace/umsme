@@ -74,7 +74,11 @@ test.describe('Activities', () => {
 
   test('a cancelled event is marked', async ({ page }) => {
     await openAs(page, 'member', '/calendar');
-    await expect(page.getByRole('link', { name: new RegExp(`${WHEEL}.*${en.eventCancelled}`) })).toBeVisible();
+    const cancelled = page.getByRole('link', { name: new RegExp(`${WHEEL}.*${en.eventCancelled}`) });
+    const more = page.getByRole('button', { name: en.eventsLoadMore });
+    await expect(cancelled.or(more).first()).toBeVisible();
+    while (!(await cancelled.isVisible()) && (await more.isVisible())) await more.click();
+    await expect(cancelled).toBeVisible();
   });
 
   test('a member of the steering group adds an event, its hosts among the group', async ({ page }) => {

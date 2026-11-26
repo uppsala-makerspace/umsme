@@ -4,6 +4,7 @@ import { useNavigate, useQueryParam } from '../navigation';
 import { useEditor } from '../components/useEditor';
 import { useChoices, memberNames, searchMembers } from '../groups/choices';
 import { useCertificateList } from '../certificates/data';
+import { useStoreItemList } from '../storeItems/data';
 import { ActivityList } from './ActivityList';
 import { ActivityForm } from './ActivityForm';
 import { EventList } from './EventList';
@@ -44,6 +45,7 @@ export const ActivityEditPage = ({ _id }) => {
   const choices = useChoices();
   const { loading: loadingCategories, categories } = useCategories();
   const { certificates } = useCertificateList();
+  const { items: storeItems } = useStoreItemList();
   const { values, setField, loaded, run, busy, error, setError, notice, setNotice } = useEditor({ doc: activity, loading, toValues: activityValues });
   const [uploading, setUploading] = useState(false);
   const [tab, setTab] = useQueryParam('tab');
@@ -55,7 +57,7 @@ export const ActivityEditPage = ({ _id }) => {
   if (_id && !activity) return <Typography color="text.secondary">There is no such activity.</Typography>;
 
   const common = {
-    values, onChange: setField, busy, error, notice, groups: choices.groups, categories, certificates,
+    values, onChange: setField, busy, error, notice, groups: choices.groups, categories, certificates, storeItems,
     workshopOptions: choices.workshopOptions, spaceOptions: choices.spaceOptions, groupName: choices.groupName,
     groupWorkshops: choices.groupWorkshops,
   };
@@ -97,6 +99,7 @@ export const EventEditPage = ({ _id }) => {
   const { loading: loadingActivities, activities } = useActivityChoices();
   const { loading: loadingCategories, categories } = useCategories();
   const { certificates } = useCertificateList();
+  const { items: storeItems } = useStoreItemList();
   const { values, setField, loaded, run, busy, error, setError, notice, setNotice } = useEditor({
     doc: event, loading, toValues: (e) => eventValues(e, { activityId: activityParam }),
   });
@@ -149,7 +152,7 @@ export const EventEditPage = ({ _id }) => {
     run(() => saveEvent(values, loaded), then);
   };
   const common = {
-    values, onChange: setField, busy, error, notice, activity, activities, groups: choices.groups, categories, certificates,
+    values, onChange: setField, busy, error, notice, activity, activities, groups: choices.groups, categories, certificates, storeItems,
     workshopOptions: choices.workshopOptions, spaceOptions: choices.spaceOptions, groupName: choices.groupName,
     groupWorkshops: choices.groupWorkshops,
     hosts: values.hostMemberIds.map((id) => names[id] || { _id: id, name: id }),

@@ -18,6 +18,7 @@ import TableCell from '@mui/material/TableCell';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import { MemberSelect } from '../components/MemberSelect';
+import { eventPath } from '../activities/paths';
 import { STATUS, day } from './labels';
 import { dateTime } from '../dates';
 import { storeItemPath } from '../storeItems/paths';
@@ -48,7 +49,7 @@ const membershipFacts = (ms) => [
  *   `detail` as payments.detail returns it.
  */
 export const PaymentView = ({ detail, busy = false, error, search, on, comments }) => {
-  const { payment, member, membership, initiatedPayment, storeItem, linkable } = detail;
+  const { payment, member, membership, initiatedPayment, storeItem, event, linkable } = detail;
   const [asking, setAsking] = useState(null);
   const [chosen, setChosen] = useState(null);
   const ask = (title, text, confirmLabel, then) => setAsking({ title, text, confirmLabel, then });
@@ -82,6 +83,11 @@ export const PaymentView = ({ detail, busy = false, error, search, on, comments 
       {purchase ? (
         <>
           <Typography variant="h5" component="h2">Webshop purchase{storeItem && <>: <strong><Link href={storeItemPath(storeItem._id, 'purchases')}>{storeItem.name?.sv || storeItem.code}</Link></strong></>}</Typography>
+          {event && (
+            <Typography variant="body1" sx={{ mb: 1 }}>
+              For the event: <Link href={eventPath(event._id)}>{event.name?.sv || event._id}, {dateTime(event.start)}</Link>
+            </Typography>
+          )}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Classified by the item it paid for, so there is nothing to file by hand here: no membership to connect, and the buyer is already known.
           </Typography>

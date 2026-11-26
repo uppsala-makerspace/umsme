@@ -34,8 +34,12 @@ import {
   attendanceOpen,
   PENDING,
   withGroupWorkshop,
+  hasStarted,
+  storeItemFor,
 } from "/imports/common/lib/activityRules";
+import { StoreItems } from "/imports/common/collections/storeItems";
 import { loadGroupWorkshops, atWorkshopSelector } from "/imports/common/server/activities/groupWorkshops";
+import { eventPayers, eventPrices, eventPaymentFor } from "/imports/common/server/activities/eventPayments";
 import {
   register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, addAttendee, certificateRequestFor,
 } from "/imports/common/server/activities/registrations";
@@ -214,7 +218,6 @@ const described = (doc, lookup) => ({
   slackChannel: doc.slackChannel || null,
   contactEmail: doc.contactEmail || null,
   durationMinutes: doc.durationMinutes ?? null,
-  cost: doc.cost ?? null,
   membersOnly: !!doc.membersOnly,
   // Only when one signs up: the certificate one must hold to.
   requiredCertificate: (doc.registration || "none") !== "none" && doc.requiredCertificateId
@@ -295,7 +298,8 @@ const registrationView = async (event, activity, who, now = new Date()) => {
     seats: resolved.maxSeats ?? null,
     seatsLeft: resolved.maxSeats ? seatsLeft(resolved, seatsTaken) : null,
     queued,
-    queueAllowed: !!resolved.queueAllowed,
+    // No queue once it has started: one may still sign up that day, for a seat.
+    queueAllowed: !!resolved.queueAllowed && !hasStarted(resolved, now),
     infoRequired: !!resolved.infoRequired,
     infoPlaceholder: resolved.infoPlaceholder || "",
     certificate: certificate
@@ -322,6 +326,19 @@ const registrationView = async (event, activity, who, now = new Date()) => {
 const mayRecordAttendance = async (event, who) => who.adminish
   || (event.hostMemberIds || []).includes(who.member._id)
   || (await accessToEvent(who, event)).book;
+
+/** The participants, each with whether they have paid for the event in the web shop. */
+const withPaid = (participants, payers) => {
+  const paid = new Set(payers.map((p) => p.memberId));
+  return participants.map((p) => ({ ...p, paid: paid.has(p.memberId) }));
+};
+
+/** The payments for the event by members who are not among its participants: name, amount and comment. */
+const otherPayersOf = (payers, registrations) => {
+  const registered = new Set(registrations.map((r) => r.memberId));
+  return payers.filter((p) => !registered.has(p.memberId))
+    .map((p) => ({ name: p.name, amount: p.amount, comment: p.comment }));
+};
 
 /**
  * The event's participants for its hosts: names and states, those who withdrew
@@ -416,7 +433,8 @@ const SharedFields = {
   slackChannel: Text,
   contactEmail: Text,
   durationMinutes: Num,
-  cost: Num,
+  memberStoreItemId: Text,
+  nonMemberStoreItemId: Text,
   membersOnly: Flag,
   published: Flag,
   hostsPublished: Flag,
@@ -524,6 +542,8 @@ Meteor.methods({
       events: await eventViews(events, who.member._id),
       interested: !!(await ActivityInterests.findOneAsync({ activityId, memberId: who.member._id })),
       interestCount: await ActivityInterests.find({ activityId }).countAsync(),
+      // What taking part usually costs, from its web shop items.
+      prices: await eventPrices(activity),
       canEdit: access.edit,
       canBook: access.book,
       // The activity as stored: for its edit form, and for what a new
@@ -546,12 +566,20 @@ Meteor.methods({
     const keepsAttendance = await mayRecordAttendance(event, who);
     const hostsCanSee = keepsAttendance || access.book;
     const resolved = resolveEvent(event, activity);
+    const payers = hostsCanSee ? await eventPayers(event._id) : [];
     return {
       event: view,
       hosts: hosts.map((m) => ({ _id: m._id, name: m.name })),
       registration: await registrationView(event, activity, who),
       // The participants, for the event's hosts and those who may change it.
-      participants: hostsCanSee ? await participantsView(event, resolved) : null,
+      participants: hostsCanSee ? withPaid(await participantsView(event, resolved), payers) : null,
+      // Those who paid for it in the web shop without being among the participants.
+      otherPayers: hostsCanSee ? otherPayersOf(payers, await EventRegistrations.find(
+        { eventId: event._id, state: { $nin: ["withdrawn", "cancelled"] } }, { fields: { memberId: 1 } },
+      ).fetchAsync()) : null,
+      // What taking part costs, and paying for it in the web shop (eventPayments.js).
+      prices: await eventPrices(resolved),
+      payment: await eventPaymentFor(resolved, who.member),
       // For those who keep the attendance; adding who came by name is for board/admin.
       attendance: keepsAttendance
         ? { open: attendanceOpen(resolved), closed: !!event.attendanceClosedAt, searchByName: who.adminish }
@@ -587,6 +615,9 @@ Meteor.methods({
     const workshops = await Workshops.find({}, { fields: { name: 1, kind: 1 }, sort: { "name.sv": 1 } }).fetchAsync();
     const spaces = await Spaces.find({}, { fields: { name: 1 }, sort: { "name.sv": 1 } }).fetchAsync();
     const certificates = await Certificates.find({}, { fields: { name: 1 }, sort: { "name.sv": 1 } }).fetchAsync();
+    // What one may pay for taking part with: the web shop's items on sale.
+    const storeItems = (await StoreItems.find({ status: "available" }, { fields: { name: 1, price: 1 }, sort: { sortOrder: 1, code: 1 } }).fetchAsync())
+      .map((i) => ({ _id: i._id, name: i.name, price: typeof i.price === "number" ? i.price : null }));
     return {
       adminish: who.adminish,
       groups,
@@ -597,6 +628,7 @@ Meteor.methods({
       groupWorkshops: await loadGroupWorkshops(),
       spaces,
       certificates,
+      storeItems,
     };
   },
 

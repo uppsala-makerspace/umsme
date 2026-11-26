@@ -70,6 +70,12 @@ test.describe('Activities', () => {
     await expect(page.getByText('On the website', { exact: true })).toBeVisible();
   });
 
+  test('shows the web shop items it is paid with, members\' and others\'', async ({ page }) => {
+    await openActivity(page, 'E2E betald kurs');
+    await expect(page.getByRole('combobox', { name: 'Web shop item for members' }).locator('option:checked')).toContainText('E2E kursavgift medlem (100 kr)');
+    await expect(page.getByRole('combobox', { name: 'Web shop item for non-members' }).locator('option:checked')).toContainText('E2E kursavgift (150 kr)');
+  });
+
   test('shows the certificate an activity gives', async ({ page }) => {
     await openActivity(page, 'E2E glaseringskurs');
     await expect(page.getByRole('combobox', { name: 'Certificate it gives' }).locator('option:checked')).toHaveText('E2E glasering');

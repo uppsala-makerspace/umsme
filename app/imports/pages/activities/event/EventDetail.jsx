@@ -11,6 +11,7 @@ import Facts from "../components/Facts";
 import Card from "../components/Card";
 import RegistrationBox from "../components/RegistrationBox";
 import ParticipantList from "../components/ParticipantList";
+import PaymentBox from "../components/PaymentBox";
 import { eventWhen } from "../components/format";
 import { icsDataUrl } from "../components/ics";
 
@@ -81,14 +82,15 @@ const EventDetail = ({
       {localized(event.description, lang) && (
         <Markdown className="text-gray-700 mb-4" startLevel={3}>{localized(event.description, lang)}</Markdown>
       )}
-      <Facts item={event} kind="event" slackTeam={slackTeam} slackChannelIds={slackChannelIds} />
+      {!cancelled && <PaymentBox payment={data.payment} eventId={event._id} />}
+      <Facts item={event} kind="event" prices={data.prices} slackTeam={slackTeam} slackChannelIds={slackChannelIds} />
       <Card title={t("eventHosts")} kind="event">
         {hosts.length === 0
           ? <p className="text-gray-500 m-0">{t("eventNoHosts")}</p>
           : <p className="m-0">{hosts.map((h) => h.name).join(", ")}</p>}
       </Card>
       <ParticipantList
-        participants={data.participants} attendance={data.attendance} takesRegistrations={!!data.registration} busy={busy}
+        participants={data.participants} otherPayers={data.otherPayers} attendance={data.attendance} takesRegistrations={!!data.registration} busy={busy}
         certificate={data.certificate} returnTo={`/events/${event._id}`}
         onCertify={onCertify} onFindMembers={onFindMembers} onAddAttendee={onAddAttendee}
         onAttended={onAttended} onClose={onCloseAttendance}

@@ -1,7 +1,7 @@
 import { Meteor } from "meteor/meteor";
 import { useTracker } from "meteor/react-meteor-data";
 import React, { useState, useEffect, useCallback } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Layout from "/imports/components/Layout/Layout";
 import StoreItem from "./StoreItem.jsx";
@@ -12,6 +12,9 @@ const termsCache = {};
 
 export default () => {
   const { code } = useParams();
+  // The event one came from, to pay for it (?event=).
+  const [searchParams] = useSearchParams();
+  const eventId = searchParams.get("event") || null;
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const user = useTracker(() => Meteor.user());
@@ -30,7 +33,7 @@ export default () => {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const result = await Meteor.callAsync("store.getItem", code);
+      const result = await Meteor.callAsync("store.getItem", code, eventId);
       setItem(result);
       // Sequential, never Promise.all — see app/CLAUDE.md.
       if (termsCache[lang]) {
@@ -48,7 +51,7 @@ export default () => {
     } finally {
       setLoading(false);
     }
-  }, [code, lang]);
+  }, [code, lang, eventId]);
 
   useEffect(() => {
     if (!user) return;
@@ -56,14 +59,14 @@ export default () => {
   }, [user?._id, fetchData]);
 
   const handleBuy = useCallback(
-    async (method, { amount, comment }) => {
+    async (method, { amount, comment, eventId: forEvent }) => {
       setIsPaying(true);
       setError(null);
       try {
         const { externalId, paymentrequesttoken } = await Meteor.callAsync(
           "store.initiate",
           code,
-          { amount, comment }
+          { amount, comment, eventId: forEvent }
         );
 
         if (method === "qr") {
@@ -104,6 +107,7 @@ export default () => {
         termsContent={termsContent}
         isPaying={isPaying}
         disabledMessage={disabledMessage}
+        eventId={eventId}
         onBuy={handleBuy}
       />
     </Layout>

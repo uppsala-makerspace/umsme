@@ -14,6 +14,8 @@ import {
   checkInApplies,
   lastCallDue,
   registerAgainAt,
+  registrationOpen,
+  storeItemFor,
 } from '/imports/common/lib/activityRules';
 import { zonedDate, zonedParts, zonedDay, zonedClock, zonedDayAt } from '/imports/common/lib/days';
 
@@ -166,6 +168,44 @@ describe('Activity rules', function () {
       assert.strictEqual(zonedDay(zonedDate(2026, 10, 0, 3, 0)), '2026-10-31');
       assert.strictEqual(zonedDate(2026, 9, 25, 3, 0).toISOString(), '2026-10-25T02:00:00.000Z');
       assert.strictEqual(zonedDate(2026, 2, 29, 3, 0).toISOString(), '2026-03-29T01:00:00.000Z');
+    });
+  });
+
+  describe('registrationOpen', function () {
+    // An event at 18:00 Swedish time on 10 March 2099 (winter time).
+    const start = zonedDate(2099, 2, 10, 18, 0);
+    const event = { registration: 'required', status: 'confirmed', start };
+    it('is open before the start, and the rest of the day it starts', function () {
+      assert.strictEqual(registrationOpen(event, zonedDate(2099, 2, 9, 12)), true);
+      assert.strictEqual(registrationOpen(event, zonedDate(2099, 2, 10, 21)), true);
+      assert.strictEqual(registrationOpen(event, zonedDate(2099, 2, 10, 23, 59)), true);
+    });
+    it('closes at midnight, Swedish time, in summer too', function () {
+      assert.strictEqual(registrationOpen(event, zonedDate(2099, 2, 11, 0, 0)), false);
+      const summer = { ...event, start: zonedDate(2099, 6, 10, 18) };
+      assert.strictEqual(registrationOpen(summer, zonedDate(2099, 6, 10, 23, 59)), true);
+      assert.strictEqual(registrationOpen(summer, zonedDate(2099, 6, 11, 0, 0)), false);
+    });
+    it('is closed without registration, when called off or once the attendance is closed', function () {
+      const later = zonedDate(2099, 2, 10, 19);
+      assert.strictEqual(registrationOpen({ ...event, registration: 'none' }, later), false);
+      assert.strictEqual(registrationOpen({ ...event, status: 'cancelled' }, later), false);
+      assert.strictEqual(registrationOpen({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 20) }, later), false);
+    });
+  });
+
+  describe('storeItemFor', function () {
+    it('gives members the members\' item and others theirs; none is free', function () {
+      const event = { memberStoreItemId: 'm', nonMemberStoreItemId: 'n' };
+      assert.strictEqual(storeItemFor(event, { hasMembership: true }), 'm');
+      assert.strictEqual(storeItemFor(event, { hasMembership: false }), 'n');
+      assert.strictEqual(storeItemFor({ nonMemberStoreItemId: 'n' }, { hasMembership: true }), null);
+    });
+    it('is inherited by an event from its activity, and may be overridden', function () {
+      const course = { _id: 'a2', memberStoreItemId: 'm', nonMemberStoreItemId: 'n' };
+      const event = resolveEvent({ _id: 'e2', activityId: 'a2', nonMemberStoreItemId: 'other' }, course);
+      assert.strictEqual(event.memberStoreItemId, 'm');
+      assert.strictEqual(event.nonMemberStoreItemId, 'other');
     });
   });
 

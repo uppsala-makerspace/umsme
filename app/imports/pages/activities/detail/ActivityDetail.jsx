@@ -47,7 +47,7 @@ const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy
       {localized(activity.description, lang) && (
         <Markdown className="text-gray-700 mb-4" startLevel={3}>{localized(activity.description, lang)}</Markdown>
       )}
-      <Facts item={activity} kind="activity" slackTeam={slackTeam} slackChannelIds={slackChannelIds} />
+      <Facts item={activity} kind="activity" prices={data.prices} slackTeam={slackTeam} slackChannelIds={slackChannelIds} />
       {onInterest && (
         <Card title={t("activityInterestHeading")} kind="activity">
           <div className="flex items-center gap-3">

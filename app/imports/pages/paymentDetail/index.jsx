@@ -41,6 +41,7 @@ export default () => {
         error={error}
         payment={data?.payment}
         item={data?.item}
+        event={data?.event}
         memberName={data?.memberName}
       />
     </Layout>

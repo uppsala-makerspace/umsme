@@ -145,6 +145,8 @@ async function handlePaidStatus(obj, initiated) {
           storeItem: initiated.storeItem,
           itemCode: initiated.itemCode,
           ...(initiated.comment ? { comment: initiated.comment } : {}),
+          // The event the purchase pays for, when the buyer chose one.
+          ...(initiated.eventId ? { eventId: initiated.eventId } : {}),
         }
       : {}),
   });

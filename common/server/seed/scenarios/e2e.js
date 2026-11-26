@@ -12,6 +12,7 @@ import { Meteor } from 'meteor/meteor';
 import { Accounts } from 'meteor/accounts-base';
 import { StorageUnits, StorageRequests, StorageOffers } from '/imports/common/collections/storage';
 import { daysFromNow } from '../dates';
+import { zonedDayAt } from '/imports/common/lib/days';
 import { makeStorageWalls, makeStorageUnit } from '../storage';
 import { makeLiabilityDocument, makeMessageTemplate } from '../documents';
 import { makeStoreItem, makePurchase, makeInitiatedPayment } from '../shop';
@@ -319,6 +320,33 @@ export const buildE2e = async ({ people, now }) => {
       requiresMembership: false, commentRequired: false,
     });
   }
+
+  // Paying for an event: a course members pay 100 kr for and others 150, in
+  // the web shop. One event started an hour ago (today, so one may still sign
+  // up and pay; at least half past midnight, so it is today), one in sixty
+  // days. Fredrik signed up and paid for today's, Kalle paid for a friend
+  // without signing up; Ella signs up late in a test.
+  const memberFee = await makeStoreItem({
+    code: 'kursm', name: { sv: 'E2E kursavgift medlem', en: 'E2E course fee member' }, price: 100, bookkeepingAccount: '3012',
+    requiresMembership: true, commentRequired: false,
+  });
+  const fee = await makeStoreItem({
+    code: 'kurs', name: { sv: 'E2E kursavgift', en: 'E2E course fee' }, price: 150, bookkeepingAccount: '3012',
+    requiresMembership: false, commentRequired: false,
+  });
+  const paidCourse = {
+    name: { sv: 'E2E betald kurs', en: 'E2E paid course' }, groupId: ceramicsGroup, durationMinutes: 120,
+    registration: 'required', maxSeats: 10, memberStoreItemId: memberFee, nonMemberStoreItemId: fee,
+  };
+  paidCourse._id = await makeActivity(paidCourse);
+  const paidStart = new Date(Math.max(now.getTime() - 3600000, zonedDayAt(now).getTime() + 30 * 60000));
+  const paidToday = await makeEvent({
+    activity: paidCourse, start: paidStart, end: new Date(paidStart.getTime() + 2 * 3600000), hostMemberIds: [members.steering._id],
+  });
+  await makeEvent({ activity: paidCourse, start: at(60, 18), hostMemberIds: [members.steering._id] });
+  await makeRegistration(paidToday, members.family._id, { at: days(-2) });
+  await makePurchase(members.family, { _id: memberFee, code: 'kursm', price: 100 }, { at: days(-1), eventId: paidToday });
+  await makePurchase(members.quarterly, { _id: memberFee, code: 'kursm', price: 100 }, { at: days(-1), eventId: paidToday, comment: 'För Kalles vän' });
 
   // The fake door lock: Maja right, Dagny thirty days short (and Ulla, for
   // the test that fixes it), Kalle invited but without an account, Fredrik
