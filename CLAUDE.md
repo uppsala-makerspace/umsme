@@ -119,6 +119,10 @@ Each environment has its own ports and database, so they can all run at once:
 | Demo (`./scripts/demo.sh`) | 3100 | 3101 | 3103 | `umsme-demo` |
 | E2e (`npm run test:e2e`) | 3200 | 3201 | – | `umsme-admin-e2e`, `umsme-e2e` |
 
+The e2e servers of admin and the app build in `.meteor/local-e2e`
+(`METEOR_LOCAL_DIR`), not `.meteor/local`, so a build or dev server of the
+same app can run meanwhile without replacing the files the tests are served.
+
 `./scripts/demo.sh` seeds the database `umsme-demo` and starts all three apps
 against it. Admin's demo reads `admin/settings_demo.local.json` instead of
 `settings_demo.json` when it exists: git ignores it (`settings*.local.json`),
