@@ -280,9 +280,36 @@ export const mayTakeSeat = ({ registration, event, seatsTaken = 0, now = new Dat
   registration?.state === "queued" && event.status !== "cancelled" && event.start > now
   && seatsLeft(event, seatsTaken) > 0;
 
-/** Whether attendance can be recorded: from the start on, until it is closed. */
+/** How long before the start the hosts may begin to record who came. */
+export const ATTENDANCE_OPENS_BEFORE_MS = 30 * 60 * 1000;
+
+/** When the hosts may begin to record who came: half an hour before the start. */
+export const attendanceOpensAt = (event) => new Date(new Date(event.start).getTime() - ATTENDANCE_OPENS_BEFORE_MS);
+
+/**
+ * Whether attendance can be recorded: from half an hour before the start to
+ * the end of the day it starts (midnight, Swedish time), until it is closed.
+ */
 export const attendanceOpen = (event, now = new Date()) =>
-  event.status !== "cancelled" && takesRegistrations(event) && now >= event.start && !event.attendanceClosedAt;
+  event.status !== "cancelled" && takesRegistrations(event) && !event.attendanceClosedAt
+  && now >= attendanceOpensAt(event) && now < zonedDayAt(event.start, 1);
+
+/**
+ * Whether the hosts may close the attendance: from when it opens, at any
+ * time after, also once its day is over, so that those not marked as come
+ * are told they did not.
+ */
+export const attendanceClosable = (event, now = new Date()) =>
+  event.status !== "cancelled" && takesRegistrations(event) && !event.attendanceClosedAt && now >= attendanceOpensAt(event);
+
+/**
+ * Whether the hosts may still correct who came once the attendance is no
+ * longer recorded (closed, or its day over): marking one signed up as come, or
+ * taking it back (markAttended), with no time limit. Adding someone who did
+ * not sign up is not (addAttendee).
+ */
+export const attendanceCorrectable = (event, now = new Date()) =>
+  event.status !== "cancelled" && takesRegistrations(event) && now >= attendanceOpensAt(event) && !attendanceOpen(event, now);
 
 /**
  * The hosts of an event resolved against its activity, as published: by

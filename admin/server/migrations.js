@@ -7,6 +7,8 @@ import { Activities } from '/imports/common/collections/activities';
 import { Events } from '/imports/common/collections/events';
 import { LiabilityDocuments } from '/imports/common/collections/liabilityDocuments';
 import { Categories } from '/imports/common/collections/categories';
+import { Payments } from '/imports/common/collections/payments';
+import { initiatedPayments as InitiatedPayments } from '/imports/common/collections/initiatedPayments';
 import { withUniqueSlugs } from '/imports/common/lib/slug';
 import { formatRfid, RFID_PATTERN } from '/imports/common/lib/rfid';
 
@@ -242,10 +244,27 @@ export const activityCostGone = async () => {
   }
 };
 
+/**
+ * The event a web shop purchase was for, onto its payment: the payment
+ * service before event payments left it on the initiated payment only.
+ */
+export const paymentEventFromInitiated = async () => {
+  const initiated = await InitiatedPayments.rawCollection()
+    .find({ eventId: { $exists: true } }, { projection: { eventId: 1 } }).toArray();
+  let fixed = 0;
+  for (const { _id, eventId } of initiated) {
+    const { modifiedCount } = await Payments.rawCollection()
+      .updateMany({ initiatedBy: _id, eventId: { $exists: false } }, { $set: { eventId } });
+    fixed += modifiedCount;
+  }
+  if (fixed) console.log(`[migration] payments: put the event on ${fixed} from their initiated payment`);
+};
+
 export default async () => {
   await interestGroupsToAreasOfInterest();
   await activityCategoriesToCategories();
   await rfidWithDashes();
   await liabilityDatesOnVersions();
   await activityCostGone();
+  await paymentEventFromInitiated();
 };

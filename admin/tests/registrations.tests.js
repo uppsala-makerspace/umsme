@@ -375,5 +375,14 @@ describe('event registrations', function () {
       assert.strictEqual(await stateOf(id, b), 'attended');
       assert.strictEqual((await eventOf(id)).seatsTaken, 2);
     });
+
+    it('opens half an hour before the start', async function () {
+      const id = await makeEvent({ start: inHours(1) });
+      await register(id, a, { userId });
+      await rejects(markAttended(id, a, true, { userId, now: inHours(0.4) }), 'closed');
+      await markAttended(id, a, true, { userId, now: inHours(0.6) });
+      assert.strictEqual(await stateOf(id, a), 'attended');
+      await rejects(closeAttendance(id, { userId, now: inHours(0.4) }), 'closed');
+    });
   });
 });

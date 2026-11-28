@@ -7,7 +7,7 @@ import { recordChange } from '/imports/common/server/auditLog';
 import {
   HOLDING, PENDING, resolveEvent, registrationOpen, statusFor, seatsLeft,
   mayWithdraw, mayTakeSeat, mayCheckIn, checkInApplies, checkInWindow, checkInClosed, lastCallDue, takesRegistrations, registerAgainAt,
-  attendanceOpen, hasStarted,
+  attendanceOpen, hasStarted, attendanceOpensAt, attendanceClosable,
 } from '/imports/common/lib/activityRules';
 import { Certificates } from '/imports/common/collections/certificates';
 import { canCertify } from '/imports/common/server/certificates/canCertify';
@@ -236,7 +236,7 @@ export const setInterest = async (activityId, memberId, interested) => {
 export const markAttended = async (eventId, memberId, attended, { userId, now = new Date() }) => {
   const { resolved } = await resolvedEvent(eventId);
   if (resolved.status === 'cancelled') throw new Meteor.Error('closed', 'The event was called off');
-  if (now < resolved.start) throw new Meteor.Error('closed', 'Attendance is recorded from the start');
+  if (now < attendanceOpensAt(resolved)) throw new Meteor.Error('closed', 'Attendance is recorded from half an hour before the start');
   const registration = await registrationOf(eventId, memberId);
   if (attended) {
     if (!['approved', 'checkedIn', 'noShow'].includes(registration.state)) {
@@ -315,8 +315,8 @@ export const certificateRequestFor = async (eventId, memberId, { userId, certifi
  */
 export const closeAttendance = async (eventId, { userId, now = new Date() }) => {
   const { event, resolved } = await resolvedEvent(eventId);
-  if (now < resolved.start) throw new Meteor.Error('closed', 'The event has not started');
   if (event.attendanceClosedAt) return 0;
+  if (!attendanceClosable(resolved, now)) throw new Meteor.Error('closed', 'The attendance opens half an hour before the start');
   const stayed = await EventRegistrations.find({ eventId, state: { $in: ['approved', 'checkedIn'] } }).fetchAsync();
   for (const registration of stayed) await setState(registration, 'noShow', { userId, now });
   await releaseSeats(eventId, stayed.length);

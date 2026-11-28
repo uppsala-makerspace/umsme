@@ -266,11 +266,13 @@ test.describe('Activities', () => {
     await expect(page.getByRole('link', { name: `+ ${en.eventNew}` })).toHaveCount(0);
     const rows = page.getByRole('main').getByRole('listitem');
     await expect(rows).toHaveCount(10);
-    // The wheel introduction ten days ago comes before the weekly ones from two weeks back.
-    await expect(rows.nth(1)).toContainText(WHEEL);
+    // Yesterday's closed attendance, then the weekly one a week back; the
+    // wheel introduction ten days ago before the weekly ones from two weeks back.
+    await expect(rows.nth(0)).toContainText('E2E closed attendance');
+    await expect(rows.nth(2)).toContainText(WHEEL);
     await page.getByRole('button', { name: en.eventsLoadMore }).click();
-    // Twelve weekly ones, the wheel introduction and a free-standing one to take in (admin's test).
-    await expect(rows).toHaveCount(14);
+    // Twelve weekly ones, the wheel introduction, the closed attendance and a free-standing one to take in (admin's test).
+    await expect(rows).toHaveCount(15);
     await expect(page.getByRole('button', { name: en.eventsLoadMore })).toHaveCount(0);
   });
 

@@ -52,10 +52,12 @@ const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, on
       {/* Optional: say so, so that nobody stays away for not having registered. */}
       {!registration.required && <p className="m-0 mb-2 text-sm">{t("registrationOptionalInfo")}</p>}
       <p className="m-0 mb-3 text-sm text-gray-600">
-        {seats === null
-          ? t("registrationNoLimit")
-          : t("registrationSeatsLeft", { count: seatsLeft, seats })}
-        {queued > 0 && ` · ${t("registrationQueued", { count: queued })}`}
+        {registration.ended
+          ? t("registrationEnded")
+          : seats === null
+            ? t("registrationNoLimit")
+            : t("registrationSeatsLeft", { count: seatsLeft, seats })}
+        {queued > 0 && !registration.ended && ` · ${t("registrationQueued", { count: queued })}`}
       </p>
       {error && <p className="text-red-600 text-sm mb-3">{error}</p>}
 

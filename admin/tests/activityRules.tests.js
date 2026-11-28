@@ -16,6 +16,8 @@ import {
   registerAgainAt,
   registrationOpen,
   storeItemFor,
+  attendanceOpen,
+  attendanceClosable, attendanceCorrectable,
 } from '/imports/common/lib/activityRules';
 import { zonedDate, zonedParts, zonedDay, zonedClock, zonedDayAt } from '/imports/common/lib/days';
 
@@ -191,6 +193,29 @@ describe('Activity rules', function () {
       assert.strictEqual(registrationOpen({ ...event, registration: 'none' }, later), false);
       assert.strictEqual(registrationOpen({ ...event, status: 'cancelled' }, later), false);
       assert.strictEqual(registrationOpen({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 20) }, later), false);
+    });
+  });
+
+  describe('attendanceOpen', function () {
+    const event = { registration: 'required', status: 'confirmed', start: zonedDate(2099, 2, 10, 18, 0) };
+    it('opens half an hour before the start and closes at midnight, Swedish time', function () {
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 17, 29)), false);
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 17, 30)), true);
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 23, 59)), true);
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 11, 0, 0)), false);
+    });
+    it('is shut once closed, which the hosts may do after midnight too', function () {
+      assert.strictEqual(attendanceOpen({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 20) }, zonedDate(2099, 2, 10, 21)), false);
+      assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 12, 9)), true);
+      assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 10, 17)), false);
+    });
+    it('may be corrected once no longer recorded, closed or its day over', function () {
+      const closed = { ...event, attendanceClosedAt: zonedDate(2099, 2, 11, 0, 11) };
+      assert.strictEqual(attendanceCorrectable(event, zonedDate(2099, 2, 10, 19)), false);
+      assert.strictEqual(attendanceCorrectable(event, zonedDate(2099, 2, 11, 9)), true);
+      assert.strictEqual(attendanceCorrectable(closed, zonedDate(2099, 3, 20, 9)), true);
+      assert.strictEqual(attendanceCorrectable({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 17, 40) }, zonedDate(2099, 2, 10, 17, 45)), true);
+      assert.strictEqual(attendanceCorrectable({ ...closed, status: 'cancelled' }, zonedDate(2099, 2, 12, 9)), false);
     });
   });
 

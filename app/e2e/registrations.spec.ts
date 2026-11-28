@@ -75,9 +75,32 @@ test.describe('Registrations', () => {
     const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
     await row(came).getByRole('button', { name: en.participantsCame }).click();
     await expect(row(came)).toContainText(en.registrationState_attended);
+    // Closing asks first, saying how many not marked become no-shows.
+    let question = '';
+    page.once('dialog', (dialog) => { question = dialog.message(); dialog.accept(); });
     await page.getByRole('button', { name: en.participantsCloseAttendance }).click();
+    expect(question).toBe(en.participantsCloseConfirm_one.replace('{{count}}', '1'));
     await expect(page.getByText(en.participantsAttendanceClosed)).toBeVisible();
     await expect(row(stayed)).toContainText(en.registrationState_noShow);
+  });
+
+  test('an event over offers no seats, and its host still corrects who came once closed', async ({ page }) => {
+    await openAs(page, 'groupLeader', '/calendar?when=past');
+    const link = page.getByRole('link', { name: /E2E closed attendance/ });
+    // Over: no seats left in the list either.
+    await expect(link).not.toContainText(/seats? left/);
+    await link.click();
+    await expect(page.getByRole('heading', { name: 'E2E closed attendance', level: 2 })).toBeVisible();
+    await expect(page.getByText(en.registrationEnded)).toBeVisible();
+    await expect(page.getByText(/of 8 seats left/)).toHaveCount(0);
+    await expect(page.getByText(en.participantsAttendanceClosed)).toBeVisible();
+    const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+    const noShow = testUsers.discounted.name as string;
+    await expect(row(noShow)).toContainText(en.registrationState_noShow);
+    await row(noShow).getByRole('button', { name: en.participantsCame }).click();
+    await expect(row(noShow)).toContainText(en.registrationState_attended);
+    // No one to add once closed, and nothing to close.
+    await expect(page.getByRole('button', { name: en.participantsCloseAttendance })).toHaveCount(0);
   });
 
   test('a host marks who came, adds one who came by number, and gives the certificate apart', async ({ page }) => {

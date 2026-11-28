@@ -2,6 +2,7 @@ import assert from 'assert';
 import { Activities } from '/imports/common/collections/activities';
 import { Events } from '/imports/common/collections/events';
 import { Payments } from '/imports/common/collections/payments';
+import { initiatedPayments as InitiatedPayments } from '/imports/common/collections/initiatedPayments';
 import { Members } from '/imports/common/collections/members';
 import { StoreItems } from '/imports/common/collections/storeItems';
 import { zonedDayAt } from '/imports/common/lib/days';
@@ -107,5 +108,32 @@ describe('activity cost migration', function () {
     assert.strictEqual('cost' in activity, false);
     assert.strictEqual(activity.durationMinutes, 60);
     assert.strictEqual('cost' in (await Events.rawCollection().findOne({ _id: `${prefix}e` })), false);
+  });
+});
+
+describe('payment event migration', function () {
+  const prefix = 'payevmig-';
+  after(async function () {
+    await Payments.rawCollection().deleteMany({ _id: { $regex: `^${prefix}` } });
+    await InitiatedPayments.rawCollection().deleteMany({ _id: { $regex: `^${prefix}` } });
+  });
+
+  it('puts the event of the initiated payment on its payment, once', async function () {
+    const { paymentEventFromInitiated } = await import('../server/migrations');
+    await InitiatedPayments.rawCollection().insertMany([
+      { _id: `${prefix}i1`, eventId: 'ev1', status: 'PAID' },
+      { _id: `${prefix}i2`, status: 'PAID' },
+    ]);
+    await Payments.rawCollection().insertMany([
+      { _id: `${prefix}p1`, initiatedBy: `${prefix}i1`, amount: 100 },
+      { _id: `${prefix}p2`, initiatedBy: `${prefix}i2`, amount: 100 },
+      { _id: `${prefix}p3`, initiatedBy: `${prefix}i1`, amount: 100, eventId: 'other' },
+    ]);
+    await paymentEventFromInitiated();
+    await paymentEventFromInitiated();
+    const eventOf = async (id) => (await Payments.rawCollection().findOne({ _id: `${prefix}${id}` })).eventId;
+    assert.strictEqual(await eventOf('p1'), 'ev1');
+    assert.strictEqual(await eventOf('p2'), undefined);
+    assert.strictEqual(await eventOf('p3'), 'other');
   });
 });

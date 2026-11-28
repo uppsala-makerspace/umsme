@@ -32,6 +32,7 @@ import {
   checkInApplies,
   checkInWindow,
   attendanceOpen,
+  attendanceClosable, attendanceCorrectable,
   PENDING,
   withGroupWorkshop,
   hasStarted,
@@ -295,6 +296,8 @@ const registrationView = async (event, activity, who, now = new Date()) => {
   return {
     required: resolved.registration === "required",
     open: registrationOpen(resolved, now),
+    // Over for signing up: it has started and its day is over, or the attendance was closed.
+    ended: !registrationOpen(resolved, now) && hasStarted(resolved, now),
     seats: resolved.maxSeats ?? null,
     seatsLeft: resolved.maxSeats ? seatsLeft(resolved, seatsTaken) : null,
     queued,
@@ -582,7 +585,14 @@ Meteor.methods({
       payment: await eventPaymentFor(resolved, who.member),
       // For those who keep the attendance; adding who came by name is for board/admin.
       attendance: keepsAttendance
-        ? { open: attendanceOpen(resolved), closed: !!event.attendanceClosedAt, searchByName: who.adminish }
+        ? {
+          open: attendanceOpen(resolved),
+          closable: attendanceClosable(resolved),
+          closed: !!event.attendanceClosedAt,
+          // No longer recorded (closed, or its day over): one may still correct who came among those signed up.
+          correctable: attendanceCorrectable(resolved),
+          searchByName: who.adminish,
+        }
         : null,
       // For those who see the participants: the certificate the event gives.
       certificate: hostsCanSee ? await certificateView(resolved, who) : null,

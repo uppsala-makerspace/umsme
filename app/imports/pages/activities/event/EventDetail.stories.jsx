@@ -51,7 +51,15 @@ export const RecordingAttendance = withRegistration({ open: false }, {
     { memberId: "m1", name: "Alice Andersson", state: "attended", info: "" },
     { memberId: "m2", name: "Bertil Berg", state: "approved", info: "" },
   ],
-  attendance: { open: true, closed: false },
+  attendance: { open: true, closable: true, closed: false },
+});
+// Over, the attendance closed with one not marked: the host may still correct it.
+export const AttendanceClosed = withRegistration({ open: false, ended: true, seatsLeft: 7 }, {
+  participants: [
+    { memberId: "m1", name: "Alice Andersson", state: "attended", info: "" },
+    { memberId: "m2", name: "Bertil Berg", state: "noShow", info: "" },
+  ],
+  attendance: { open: false, closable: false, closed: true, correctable: true },
 });
 // An event giving a certificate, its host certifying it: one came and holds
 // it, one came and may be certified, one has asked for it.
@@ -74,7 +82,7 @@ export const GivesCertificate = {
         { memberId: "m5", name: "Fredrik Fors", state: "attended", info: "", certificate: "commented", attestationId: "a2" },
         { memberId: "m3", name: "Cecilia Ceder", state: "approved", info: "", certificate: null },
       ],
-      attendance: { open: true, closed: false, searchByName: false },
+      attendance: { open: true, closable: true, closed: false, searchByName: false },
       certificate: { ...glazing, mayCertify: true, noCertifierHost: false },
     },
   },
@@ -86,7 +94,7 @@ export const NoCertifierHost = {
     ...handlers,
     ...attendanceHandlers,
     data: {
-      ...GivesCertificate.args.data, attendance: { open: true, closed: false, searchByName: true },
+      ...GivesCertificate.args.data, attendance: { open: true, closable: true, closed: false, searchByName: true },
       certificate: { ...glazing, mayCertify: false, noCertifierHost: true },
     },
   },

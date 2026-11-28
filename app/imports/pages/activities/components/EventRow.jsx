@@ -16,7 +16,9 @@ const EventRow = ({ event, timesOnly = false }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const cancelled = event.status === "cancelled";
-  const seats = !cancelled && !event.myState && event.registration !== "none" && event.seatsLeft !== null && event.seatsLeft !== undefined;
+  // Seats left only for one not over yet.
+  const over = !!event.end && new Date(event.end) <= new Date();
+  const seats = !cancelled && !over && !event.myState && event.registration !== "none" && event.seatsLeft !== null && event.seatsLeft !== undefined;
   const badges = [
     !cancelled && event.myState && <StatePill key="mine" state={event.myState} />,
     seats && (

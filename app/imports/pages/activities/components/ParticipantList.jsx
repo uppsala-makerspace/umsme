@@ -67,8 +67,11 @@ AddAttendee.propTypes = {
 
 /**
  * The event's participants, for those who keep it: who has a seat or queues,
- * and once it has started, who came, with a button each, a search to add one
- * who came without a seat, and one to close it. With a certificate the event
+ * and from half an hour before the start to the end of its day, who came,
+ * with a button each, a search to add one who came without a seat, and one to
+ * close it (confirmed, saying how many not marked become no-shows). Once no
+ * longer recorded, closed or its day over (`attendance.correctable`), one
+ * signed up may still be marked as come and taken back. With a certificate the event
  * gives (`certificate`), who holds it or has asked for it, and for a host who
  * may certify it a way to the request through which they certify or comment
  * (and back to `returnTo`); and a warning when none of the hosts may.
@@ -83,6 +86,8 @@ const ParticipantList = ({
   const lang = i18n.language || "sv";
   if (!participants) return null;
   const recording = attendance?.open;
+  // No longer recorded (closed, or its day over): the hosts may still correct who came among those signed up.
+  const correcting = !recording && attendance?.correctable;
   // Below the name: the certificate held (green), or a request commented on
   // and not confirmed (red: not passed yet), linked for a host who may certify it to the request, where
   // they comment or certify as on any; else, to one who came, a button to the
@@ -118,7 +123,7 @@ const ParticipantList = ({
   };
   // Last on the row: marking one as come, or taking it back.
   const attendanceButton = (p) => {
-    if (!recording) return null;
+    if (!recording && !correcting) return null;
     if (["approved", "checkedIn", "noShow"].includes(p.state)) {
       return (
         <button type="button" disabled={busy} onClick={() => onAttended(p.memberId, true)}
@@ -140,8 +145,13 @@ const ParticipantList = ({
   return (
     <Card
       title={t("participants")} kind="event"
-      actions={recording && (
-        <button type="button" disabled={busy} onClick={onClose}
+      actions={attendance?.closable && (
+        <button type="button" disabled={busy} onClick={() => {
+          // Those still with a seat and not marked as come become no-shows: say how many.
+          const unmarked = participants.filter((p) => ["approved", "checkedIn"].includes(p.state)).length;
+          const question = unmarked ? t("participantsCloseConfirm", { count: unmarked }) : t("participantsCloseConfirmNone");
+          if (window.confirm(question)) onClose();
+        }}
           className="bg-transparent border-none p-0 text-sm font-semibold text-brand-green cursor-pointer">
           {t("participantsCloseAttendance")}
         </button>

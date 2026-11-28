@@ -208,10 +208,22 @@ export const buildE2e = async ({ people, now }) => {
   await makeEvent({ ...registered, registration: 'optional', name: { sv: 'E2E öppen kväll', en: 'E2E open evening' }, start: at(46, 18), maxSeats: 10 });
   const full = await makeEvent({ ...registered, name: { sv: 'E2E fullt', en: 'E2E full' }, start: at(13, 18), maxSeats: 1, queueAllowed: true });
   await makeRegistration(full, members.base._id, { at: days(-2) });
-  const started = new Date(now.getTime() - 3600000);
+  // An hour ago, but today: between midnight and one, a quarter past midnight,
+  // so that signing up and recording attendance (both for the rest of the day,
+  // the attendance from half an hour before) work whenever the tests run.
+  const started = new Date(Math.max(now.getTime() - 3600000, zonedDayAt(now).getTime() + 15 * 60000));
   const attendance = await makeEvent({ ...registered, name: { sv: 'E2E närvaro', en: 'E2E attendance' }, start: started, end: new Date(now.getTime() + 3600000) });
   await makeRegistration(attendance, members.discounted._id, { at: days(-3) });
   await makeRegistration(attendance, members.quarterly._id, { at: days(-3) });
+  // Yesterday, its attendance closed with one not marked: no seats left to
+  // offer, and its host may still correct who came.
+  const closedStart = at(-1, 18);
+  const closed = await makeEvent({
+    ...registered, name: { sv: 'E2E stängd närvaro', en: 'E2E closed attendance' }, start: closedStart, maxSeats: 8,
+    attendanceClosedAt: new Date(closedStart.getTime() + 3 * 3600000),
+  });
+  await makeRegistration(closed, members.discounted._id, { at: days(-3), state: 'noShow' });
+  await makeRegistration(closed, members.quarterly._id, { at: days(-3), state: 'attended' });
   const adding = await makeEvent({ ...registered, name: { sv: 'E2E deltagare', en: 'E2E participants' }, start: at(14, 18), maxSeats: 5 });
   await makeRegistration(adding, members.base._id, { at: days(-1) });
 
@@ -323,7 +335,7 @@ export const buildE2e = async ({ people, now }) => {
 
   // Paying for an event: a course members pay 100 kr for and others 150, in
   // the web shop. One event started an hour ago (today, so one may still sign
-  // up and pay; at least half past midnight, so it is today), one in sixty
+  // up and pay; `started`, so it is today), one in sixty
   // days. Fredrik signed up and paid for today's, Kalle paid for a friend
   // without signing up; Ella signs up late in a test.
   const memberFee = await makeStoreItem({
@@ -339,7 +351,7 @@ export const buildE2e = async ({ people, now }) => {
     registration: 'required', maxSeats: 10, memberStoreItemId: memberFee, nonMemberStoreItemId: fee,
   };
   paidCourse._id = await makeActivity(paidCourse);
-  const paidStart = new Date(Math.max(now.getTime() - 3600000, zonedDayAt(now).getTime() + 30 * 60000));
+  const paidStart = started;
   const paidToday = await makeEvent({
     activity: paidCourse, start: paidStart, end: new Date(paidStart.getTime() + 2 * 3600000), hostMemberIds: [members.steering._id],
   });
