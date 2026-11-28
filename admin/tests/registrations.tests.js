@@ -13,7 +13,7 @@ import { MessageTemplates } from '/imports/common/collections/templates';
 import { createActivity } from '/imports/common/server/activities/activities';
 import { createEvent, updateEvent, removeEvent } from '/imports/common/server/activities/events';
 import {
-  register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance,
+  register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, reopenAttendance,
   sendCheckInReminders, sendCheckInLastCalls, passCheckInDeadlines, sendEventReminders,
 } from '/imports/common/server/activities/registrations';
 import { setActivityTransportsForTests } from '/imports/common/server/activities/notify';
@@ -370,10 +370,28 @@ describe('event registrations', function () {
       assert.strictEqual(await closeAttendance(id, { userId, now: later }), 1);
       assert.strictEqual(await stateOf(id, b), 'noShow');
       assert.ok((await eventOf(id)).attendanceClosedAt);
-      // A no-show can be corrected.
+      // Closed, it is locked; opened again, a no-show can be corrected, and stays one until then.
+      await rejects(markAttended(id, b, true, { userId, now: later }), 'closed');
+      await reopenAttendance(id, { userId, now: later });
+      assert.strictEqual((await eventOf(id)).attendanceClosedAt, undefined);
+      assert.strictEqual(await stateOf(id, b), 'noShow');
       await markAttended(id, b, true, { userId, now: later });
       assert.strictEqual(await stateOf(id, b), 'attended');
       assert.strictEqual((await eventOf(id)).seatsTaken, 2);
+      await rejects(reopenAttendance(id, { userId, now: later }), 'closed');
+      assert.strictEqual(await closeAttendance(id, { userId, now: later }), 0);
+      const closed = await eventOf(id);
+      assert.ok(closed.attendanceClosedAt);
+      assert.strictEqual(closed.attendanceReopenedAt, undefined);
+    });
+
+    it('may be corrected by board and admin when not open', async function () {
+      const id = await makeEvent({ start: inHours(1) });
+      await register(id, a, { userId });
+      const later = inHours(2);
+      await closeAttendance(id, { userId, now: later });
+      await markAttended(id, a, true, { userId, now: later, override: true });
+      assert.strictEqual(await stateOf(id, a), 'attended');
     });
 
     it('opens half an hour before the start', async function () {

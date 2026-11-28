@@ -1943,6 +1943,8 @@ export const models = {
     reminderDayBeforeSentAt: { type: Date, optional: true, autoform: { omit: true } },
     reminderSoonSentAt: { type: Date, optional: true, autoform: { omit: true } },
     attendanceClosedAt: { type: Date, optional: true, autoform: { omit: true } },
+    // Opened again by its hosts after being closed or its day over: open until closed again.
+    attendanceReopenedAt: { type: Date, optional: true, autoform: { omit: true } },
     // The Google calendar event it was imported from, or is mirrored to.
     googleEventId: { label: "Google calendar event", type: String, max: 200, optional: true },
     // What was last written to the calendar (a hash of it), and why the last

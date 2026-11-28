@@ -17,7 +17,7 @@ import {
   registrationOpen,
   storeItemFor,
   attendanceOpen,
-  attendanceClosable, attendanceCorrectable,
+  attendanceClosable, attendanceReopenable,
 } from '/imports/common/lib/activityRules';
 import { zonedDate, zonedParts, zonedDay, zonedClock, zonedDayAt } from '/imports/common/lib/days';
 
@@ -209,13 +209,19 @@ describe('Activity rules', function () {
       assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 12, 9)), true);
       assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 10, 17)), false);
     });
-    it('may be corrected once no longer recorded, closed or its day over', function () {
+    it('may be opened again once no longer recorded, closed or its day over', function () {
       const closed = { ...event, attendanceClosedAt: zonedDate(2099, 2, 11, 0, 11) };
-      assert.strictEqual(attendanceCorrectable(event, zonedDate(2099, 2, 10, 19)), false);
-      assert.strictEqual(attendanceCorrectable(event, zonedDate(2099, 2, 11, 9)), true);
-      assert.strictEqual(attendanceCorrectable(closed, zonedDate(2099, 3, 20, 9)), true);
-      assert.strictEqual(attendanceCorrectable({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 17, 40) }, zonedDate(2099, 2, 10, 17, 45)), true);
-      assert.strictEqual(attendanceCorrectable({ ...closed, status: 'cancelled' }, zonedDate(2099, 2, 12, 9)), false);
+      assert.strictEqual(attendanceReopenable(event, zonedDate(2099, 2, 10, 19)), false);
+      assert.strictEqual(attendanceReopenable(event, zonedDate(2099, 2, 11, 9)), true);
+      assert.strictEqual(attendanceReopenable(closed, zonedDate(2099, 3, 20, 9)), true);
+      assert.strictEqual(attendanceReopenable({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 17, 40) }, zonedDate(2099, 2, 10, 17, 45)), true);
+      assert.strictEqual(attendanceReopenable({ ...closed, status: 'cancelled' }, zonedDate(2099, 2, 12, 9)), false);
+    });
+    it('once opened again, stays open after its day until closed again', function () {
+      const reopened = { ...event, attendanceReopenedAt: zonedDate(2099, 2, 12, 9) };
+      assert.strictEqual(attendanceOpen(reopened, zonedDate(2099, 3, 1, 9)), true);
+      assert.strictEqual(attendanceReopenable(reopened, zonedDate(2099, 3, 1, 9)), false);
+      assert.strictEqual(attendanceOpen({ ...reopened, attendanceClosedAt: zonedDate(2099, 3, 1, 10) }, zonedDate(2099, 3, 1, 11)), false);
     });
   });
 

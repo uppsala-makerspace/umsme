@@ -216,7 +216,7 @@ export const buildE2e = async ({ people, now }) => {
   await makeRegistration(attendance, members.discounted._id, { at: days(-3) });
   await makeRegistration(attendance, members.quarterly._id, { at: days(-3) });
   // Yesterday, its attendance closed with one not marked: no seats left to
-  // offer, and its host may still correct who came.
+  // offer, and its host opens the attendance again to correct who came.
   const closedStart = at(-1, 18);
   const closed = await makeEvent({
     ...registered, name: { sv: 'E2E stängd närvaro', en: 'E2E closed attendance' }, start: closedStart, maxSeats: 8,

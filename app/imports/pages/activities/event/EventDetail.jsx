@@ -18,7 +18,7 @@ import { icsDataUrl } from "../components/ics";
 /** One event: when, what, who hosts it, and the activity it is of. */
 const EventDetail = ({
   loading, error, data, slackTeam, slackChannelIds,
-  busy, actionError, onCertify, onFindMembers, onAddAttendee, onRegister, onWithdraw, onTakeSeat, onCheckIn, onAttended, onCloseAttendance,
+  busy, actionError, onCertify, onFindMembers, onAddAttendee, onRegister, onWithdraw, onTakeSeat, onCheckIn, onAttended, onCloseAttendance, onReopenAttendance,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
@@ -93,7 +93,7 @@ const EventDetail = ({
         participants={data.participants} otherPayers={data.otherPayers} attendance={data.attendance} takesRegistrations={!!data.registration} busy={busy}
         certificate={data.certificate} returnTo={`/events/${event._id}`}
         onCertify={onCertify} onFindMembers={onFindMembers} onAddAttendee={onAddAttendee}
-        onAttended={onAttended} onClose={onCloseAttendance}
+        onAttended={onAttended} onClose={onCloseAttendance} onReopen={onReopenAttendance}
       />
       {event.activityId && activityName && (
         <Card title={t("eventOf")} kind="activity">
@@ -119,6 +119,7 @@ EventDetail.propTypes = {
   onCheckIn: PropTypes.func,
   onAttended: PropTypes.func,
   onCloseAttendance: PropTypes.func,
+  onReopenAttendance: PropTypes.func,
   loading: PropTypes.bool,
   error: PropTypes.string,
   data: PropTypes.object,

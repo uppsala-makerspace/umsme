@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { localized } from "/imports/common/lib/groupRules";
 import { StatePill } from "./RegistrationBox";
 import Card from "./Card";
+import Button from "../../../components/Button";
 
 const pillButton = "text-xs rounded-full py-1 px-3 border bg-white cursor-pointer";
 
@@ -69,9 +70,9 @@ AddAttendee.propTypes = {
  * The event's participants, for those who keep it: who has a seat or queues,
  * and from half an hour before the start to the end of its day, who came,
  * with a button each, a search to add one who came without a seat, and one to
- * close it (confirmed, saying how many not marked become no-shows). Once no
- * longer recorded, closed or its day over (`attendance.correctable`), one
- * signed up may still be marked as come and taken back. With a certificate the event
+ * close it (confirmed in place, saying how many not marked become no-shows). Once no
+ * longer recorded, closed or its day over (`attendance.reopenable`), it may be
+ * opened again to correct it, until closed again. With a certificate the event
  * gives (`certificate`), who holds it or has asked for it, and for a host who
  * may certify it a way to the request through which they certify or comment
  * (and back to `returnTo`); and a warning when none of the hosts may.
@@ -79,15 +80,16 @@ AddAttendee.propTypes = {
  * signing up (`otherPayers`) follow below the list.
  */
 const ParticipantList = ({
-  participants, otherPayers = [], attendance, takesRegistrations = true, busy, onAttended, onClose,
+  participants, otherPayers = [], attendance, takesRegistrations = true, busy, onAttended, onClose, onReopen,
   certificate = null, returnTo = null, onCertify, onFindMembers, onAddAttendee,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
+  // Closing is confirmed in place, saying how many not marked become no-shows.
+  const [confirmingClose, setConfirmingClose] = useState(false);
   if (!participants) return null;
   const recording = attendance?.open;
-  // No longer recorded (closed, or its day over): the hosts may still correct who came among those signed up.
-  const correcting = !recording && attendance?.correctable;
+  const unmarked = participants.filter((p) => ["approved", "checkedIn"].includes(p.state)).length;
   // Below the name: the certificate held (green), or a request commented on
   // and not confirmed (red: not passed yet), linked for a host who may certify it to the request, where
   // they comment or certify as on any; else, to one who came, a button to the
@@ -123,7 +125,7 @@ const ParticipantList = ({
   };
   // Last on the row: marking one as come, or taking it back.
   const attendanceButton = (p) => {
-    if (!recording && !correcting) return null;
+    if (!recording) return null;
     if (["approved", "checkedIn", "noShow"].includes(p.state)) {
       return (
         <button type="button" disabled={busy} onClick={() => onAttended(p.memberId, true)}
@@ -145,18 +147,39 @@ const ParticipantList = ({
   return (
     <Card
       title={t("participants")} kind="event"
-      actions={attendance?.closable && (
-        <button type="button" disabled={busy} onClick={() => {
-          // Those still with a seat and not marked as come become no-shows: say how many.
-          const unmarked = participants.filter((p) => ["approved", "checkedIn"].includes(p.state)).length;
-          const question = unmarked ? t("participantsCloseConfirm", { count: unmarked }) : t("participantsCloseConfirmNone");
-          if (window.confirm(question)) onClose();
-        }}
-          className="bg-transparent border-none p-0 text-sm font-semibold text-brand-green cursor-pointer">
-          {t("participantsCloseAttendance")}
-        </button>
+      actions={(attendance?.reopenable || attendance?.closable) && (
+        <span className="flex gap-3">
+          {attendance.reopenable && (
+            <button type="button" disabled={busy} onClick={onReopen}
+              className="bg-transparent border-none p-0 text-sm font-semibold text-brand-green cursor-pointer">
+              {t("participantsReopenAttendance")}
+            </button>
+          )}
+          {attendance.closable && (
+            <button type="button" disabled={busy || confirmingClose} onClick={() => setConfirmingClose(true)}
+              className="bg-transparent border-none p-0 text-sm font-semibold text-brand-green cursor-pointer">
+              {t("participantsCloseAttendance")}
+            </button>
+          )}
+        </span>
       )}
     >
+      {confirmingClose && attendance?.closable && (
+        <div className="mb-3 p-3 rounded-lg bg-yellow-50 border border-yellow-300 text-yellow-900" role="group" aria-label={t("participantsCloseAttendance")}>
+          <p className="m-0 mb-2 text-sm">
+            {unmarked ? t("participantsCloseConfirm", { count: unmarked }) : t("participantsCloseConfirmNone")}
+          </p>
+          <div className="flex gap-3">
+            <Button type="button" variant="danger" disabled={busy}
+              onClick={async () => { await onClose(); setConfirmingClose(false); }}>
+              {t("participantsCloseAttendance")}
+            </Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmingClose(false)}>
+              {t("cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
       {attendance?.closed && <p className="m-0 mb-2 text-sm text-gray-500">{t("participantsAttendanceClosed")}</p>}
       {certificate?.noCertifierHost && (
         <p className="m-0 mb-2 text-sm rounded bg-amber-50 border border-amber-200 text-amber-900 p-2">{t("participantsNoCertifierHost")}</p>
@@ -222,6 +245,7 @@ ParticipantList.propTypes = {
   busy: PropTypes.bool,
   onAttended: PropTypes.func,
   onClose: PropTypes.func,
+  onReopen: PropTypes.func,
   certificate: PropTypes.shape({ _id: PropTypes.string, name: PropTypes.object, mayCertify: PropTypes.bool, noCertifierHost: PropTypes.bool }),
   returnTo: PropTypes.string,
   onCertify: PropTypes.func,

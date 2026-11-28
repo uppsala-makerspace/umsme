@@ -32,7 +32,7 @@ import {
   checkInApplies,
   checkInWindow,
   attendanceOpen,
-  attendanceClosable, attendanceCorrectable,
+  attendanceClosable, attendanceReopenable,
   PENDING,
   withGroupWorkshop,
   hasStarted,
@@ -42,7 +42,7 @@ import { StoreItems } from "/imports/common/collections/storeItems";
 import { loadGroupWorkshops, atWorkshopSelector } from "/imports/common/server/activities/groupWorkshops";
 import { eventPayers, eventPrices, eventPaymentFor } from "/imports/common/server/activities/eventPayments";
 import {
-  register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, addAttendee, certificateRequestFor,
+  register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, reopenAttendance, addAttendee, certificateRequestFor,
 } from "/imports/common/server/activities/registrations";
 import { hasValidCertificate } from "/imports/common/server/activities/certificates";
 import {
@@ -589,8 +589,8 @@ Meteor.methods({
           open: attendanceOpen(resolved),
           closable: attendanceClosable(resolved),
           closed: !!event.attendanceClosedAt,
-          // No longer recorded (closed, or its day over): one may still correct who came among those signed up.
-          correctable: attendanceCorrectable(resolved),
+          // No longer recorded (closed, or its day over): it may be opened again to correct it.
+          reopenable: attendanceReopenable(resolved),
           searchByName: who.adminish,
         }
         : null,
@@ -754,6 +754,14 @@ Meteor.methods({
     const who = await caller();
     if (!(await mayRecordAttendance(await getEvent(eventId), who))) refuse();
     return closeAttendance(eventId, { userId: Meteor.userId() });
+  },
+
+  /** A host opens the attendance again, to correct who came, until they close it again. */
+  "events.reopenAttendance": async (eventId) => {
+    check(eventId, String);
+    const who = await caller();
+    if (!(await mayRecordAttendance(await getEvent(eventId), who))) refuse();
+    await reopenAttendance(eventId, { userId: Meteor.userId() });
   },
 
   /**

@@ -288,11 +288,12 @@ export const attendanceOpensAt = (event) => new Date(new Date(event.start).getTi
 
 /**
  * Whether attendance can be recorded: from half an hour before the start to
- * the end of the day it starts (midnight, Swedish time), until it is closed.
+ * the end of the day it starts (midnight, Swedish time), until it is closed;
+ * once opened again by its hosts (`attendanceReopenedAt`), until closed again.
  */
 export const attendanceOpen = (event, now = new Date()) =>
   event.status !== "cancelled" && takesRegistrations(event) && !event.attendanceClosedAt
-  && now >= attendanceOpensAt(event) && now < zonedDayAt(event.start, 1);
+  && now >= attendanceOpensAt(event) && (now < zonedDayAt(event.start, 1) || !!event.attendanceReopenedAt);
 
 /**
  * Whether the hosts may close the attendance: from when it opens, at any
@@ -303,12 +304,11 @@ export const attendanceClosable = (event, now = new Date()) =>
   event.status !== "cancelled" && takesRegistrations(event) && !event.attendanceClosedAt && now >= attendanceOpensAt(event);
 
 /**
- * Whether the hosts may still correct who came once the attendance is no
- * longer recorded (closed, or its day over): marking one signed up as come, or
- * taking it back (markAttended), with no time limit. Adding someone who did
- * not sign up is not (addAttendee).
+ * Whether the hosts may open the attendance again, to correct who came: once
+ * it is no longer recorded, closed or its day over, with no time limit. It
+ * stays open until they close it again.
  */
-export const attendanceCorrectable = (event, now = new Date()) =>
+export const attendanceReopenable = (event, now = new Date()) =>
   event.status !== "cancelled" && takesRegistrations(event) && now >= attendanceOpensAt(event) && !attendanceOpen(event, now);
 
 /**

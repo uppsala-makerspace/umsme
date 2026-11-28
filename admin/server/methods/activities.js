@@ -167,7 +167,8 @@ Meteor.methods({
     check(memberId, String);
     check(attended, Boolean);
     await requireRole(this.userId, roles);
-    await markAttended(eventId, memberId, attended, { userId: this.userId });
+    // Board and admin correct it whether it is open or not.
+    await markAttended(eventId, memberId, attended, { userId: this.userId, override: true });
   },
 
   async 'eventRegistrations.closeAttendance'(eventId) {

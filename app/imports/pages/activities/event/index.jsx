@@ -71,7 +71,8 @@ export default () => {
         onCertify={certify}
         onFindMembers={(query) => Meteor.callAsync("events.findMembers", eventId, query)}
         onAddAttendee={(memberId) => act("events.addAttendee", memberId)}
-        onCloseAttendance={() => act("events.closeAttendance")} />
+        onCloseAttendance={() => act("events.closeAttendance")}
+        onReopenAttendance={() => act("events.reopenAttendance")} />
     </Layout>
   );
 };

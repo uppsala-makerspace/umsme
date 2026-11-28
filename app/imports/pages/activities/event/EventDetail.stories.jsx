@@ -7,7 +7,7 @@ const registration = (over = {}) => ({
   required: true, open: true, member: true, notMemberReason: null, seats: 10, seatsLeft: 3, queued: 0, queueAllowed: true, infoRequired: false, infoPlaceholder: "",
   certificate: null, checkIn: null, mine: null, canWithdraw: false, canTakeSeat: false, canCheckIn: false, ...over,
 });
-const handlers = { onRegister: fn(), onWithdraw: fn(), onTakeSeat: fn(), onCheckIn: fn(), onAttended: fn(), onCloseAttendance: fn() };
+const handlers = { onRegister: fn(), onWithdraw: fn(), onTakeSeat: fn(), onCheckIn: fn(), onAttended: fn(), onCloseAttendance: fn(), onReopenAttendance: fn() };
 const withRegistration = (over, extra = {}) => ({
   args: { ...handlers, data: { event: events[0], hosts: hosts.slice(0, 1), activityName: intro.name, canEdit: false, registration: registration(over), ...extra } },
 });
@@ -53,13 +53,13 @@ export const RecordingAttendance = withRegistration({ open: false }, {
   ],
   attendance: { open: true, closable: true, closed: false },
 });
-// Over, the attendance closed with one not marked: the host may still correct it.
+// Over, the attendance closed with one not marked: the host may open it again to correct it.
 export const AttendanceClosed = withRegistration({ open: false, ended: true, seatsLeft: 7 }, {
   participants: [
     { memberId: "m1", name: "Alice Andersson", state: "attended", info: "" },
     { memberId: "m2", name: "Bertil Berg", state: "noShow", info: "" },
   ],
-  attendance: { open: false, closable: false, closed: true, correctable: true },
+  attendance: { open: false, closable: false, closed: true, reopenable: true },
 });
 // An event giving a certificate, its host certifying it: one came and holds
 // it, one came and may be certified, one has asked for it.

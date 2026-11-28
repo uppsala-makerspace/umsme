@@ -7,7 +7,7 @@ import { recordChange } from '/imports/common/server/auditLog';
 import {
   HOLDING, PENDING, resolveEvent, registrationOpen, statusFor, seatsLeft,
   mayWithdraw, mayTakeSeat, mayCheckIn, checkInApplies, checkInWindow, checkInClosed, lastCallDue, takesRegistrations, registerAgainAt,
-  attendanceOpen, hasStarted, attendanceOpensAt, attendanceClosable,
+  attendanceOpen, hasStarted, attendanceClosable, attendanceReopenable,
 } from '/imports/common/lib/activityRules';
 import { Certificates } from '/imports/common/collections/certificates';
 import { canCertify } from '/imports/common/server/certificates/canCertify';
@@ -229,14 +229,19 @@ export const setInterest = async (activityId, memberId, interested) => {
 // --- Attendance (stage 3) -------------------------------------------------
 
 /**
- * A host marks who came, or takes it back. One marked as not having come is
- * back where they were (with a seat); a no-show can be corrected to came.
- * Coming gives no certificate: a host certifies it (certificateRequestFor).
+ * A host marks who came, or takes it back, while the attendance is open
+ * (attendanceOpen; to correct it later they open it again). One marked as
+ * not having come is back where they were (with a seat); a no-show can be
+ * corrected to came. Coming gives no certificate: a host certifies it
+ * (certificateRequestFor).
+ *
+ * @param {{ userId: string, override?: boolean }} options
+ *   With `override` (board/admin in admin) also when it is not open.
  */
-export const markAttended = async (eventId, memberId, attended, { userId, now = new Date() }) => {
+export const markAttended = async (eventId, memberId, attended, { userId, now = new Date(), override = false }) => {
   const { resolved } = await resolvedEvent(eventId);
   if (resolved.status === 'cancelled') throw new Meteor.Error('closed', 'The event was called off');
-  if (now < attendanceOpensAt(resolved)) throw new Meteor.Error('closed', 'Attendance is recorded from half an hour before the start');
+  if (!override && !attendanceOpen(resolved, now)) throw new Meteor.Error('closed', 'The attendance is not open');
   const registration = await registrationOf(eventId, memberId);
   if (attended) {
     if (!['approved', 'checkedIn', 'noShow'].includes(registration.state)) {
@@ -320,8 +325,23 @@ export const closeAttendance = async (eventId, { userId, now = new Date() }) => 
   const stayed = await EventRegistrations.find({ eventId, state: { $in: ['approved', 'checkedIn'] } }).fetchAsync();
   for (const registration of stayed) await setState(registration, 'noShow', { userId, now });
   await releaseSeats(eventId, stayed.length);
-  await Events.updateAsync(eventId, { $set: { attendanceClosedAt: now } });
+  await Events.updateAsync(eventId, { $set: { attendanceClosedAt: now }, $unset: { attendanceReopenedAt: '' } });
   return stayed.length;
+};
+
+/**
+ * Open the attendance again, to correct who came: once closed or its day
+ * over, until the hosts close it again. Those who did not come stay so until
+ * marked as come.
+ */
+export const reopenAttendance = async (eventId, { userId, now = new Date() }) => {
+  const { event, resolved } = await resolvedEvent(eventId);
+  if (!attendanceReopenable(resolved, now)) throw new Meteor.Error('closed', 'The attendance is open, or not yet');
+  await Events.updateAsync(eventId, { $set: { attendanceReopenedAt: now }, $unset: { attendanceClosedAt: '' } });
+  await recordChange({
+    userId, domain: 'events', action: 'reopenAttendance', docId: eventId,
+    before: { attendanceClosedAt: event.attendanceClosedAt || null }, after: { attendanceReopenedAt: now },
+  });
 };
 
 // --- Scheduled (stage 3) ---------------------------------------------------
