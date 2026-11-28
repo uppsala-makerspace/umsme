@@ -38,9 +38,12 @@ test.describe('Paying for an event', () => {
     await expect(page.getByText(en.storeEventPaidAlready)).toHaveCount(0);
   });
 
-  test('going straight to the item offers the day\'s event', async ({ page }) => {
+  test('going straight to the item offers the day\'s event, and yesterday\'s', async ({ page }) => {
     await openAs(page, 'base', '/store/kursm');
-    await expect(page.getByLabel(en.storeForEvent).locator('option:checked')).toContainText(COURSE);
+    const select = page.getByLabel(en.storeForEvent);
+    await expect(select.locator('option:checked')).toContainText(COURSE);
+    // None, yesterday's and today's: today's is the one chosen.
+    await expect(select.locator('option')).toHaveCount(3);
   });
 
   test('the host sees who has paid, and who paid without signing up', async ({ page }) => {

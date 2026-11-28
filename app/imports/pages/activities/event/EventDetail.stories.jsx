@@ -100,6 +100,7 @@ export const NoCertifierHost = {
   },
 };
 export const AsHostWithoutRegistration = {
-  args: { ...handlers, data: { event: events[2], hosts, activityName: null, canEdit: true, registration: null, participants: [], attendance: { open: false, closed: false } } },
+  args: { ...handlers, data: { event: events[2], hosts, activityName: null, canEdit: true, registration: null, participants: [], attendance: { open: false, closed: false },
+    otherPayers: [{ name: "Olga Ordförande", amount: 100, comment: "Måla och skåla" }] } },
 };
 

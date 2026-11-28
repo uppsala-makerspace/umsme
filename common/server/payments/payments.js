@@ -6,6 +6,7 @@ import { initiatedPayments } from '/imports/common/collections/initiatedPayments
 import { membershipFromPayment, startDateFromAmount, detectPotentialLabPayment } from '/imports/common/lib/rules';
 import { updateMember } from '/imports/common/lib/utils';
 import { recordChange } from '/imports/common/server/auditLog';
+import { resolvedEvent, eventUsesItem } from '/imports/common/server/activities/eventPayments';
 
 /**
  * Filing payments by hand, and the memberships they pay for. A payment
@@ -58,6 +59,23 @@ export const setPaymentOther = async (paymentId, other, { userId }) => {
   if (other && before.membership) throw new Meteor.Error('has-membership', 'Disconnect the membership first');
   await Payments.updateAsync(paymentId, other ? { $set: { other: true } } : { $unset: { other: '' } });
   await record(userId, 'payments', other ? 'markOther' : 'unmarkOther', paymentId, before, await Payments.findOneAsync(paymentId));
+};
+
+/**
+ * The event a webshop purchase paid for, set afterwards by board and admin
+ * (a buyer who paid without choosing it), or taken off with null. The event
+ * must be paid for with the purchase's item, for members or for others.
+ */
+export const setPaymentEvent = async (paymentId, eventId, { userId }) => {
+  const before = await payment(paymentId);
+  if (!before.storeItem) throw new Meteor.Error('not-purchase', 'Only a webshop purchase is for an event');
+  if (eventId) {
+    const resolved = await resolvedEvent(eventId);
+    if (!resolved) throw new Meteor.Error('not-found', 'No such event');
+    if (!eventUsesItem(resolved, before.storeItem)) throw new Meteor.Error('bad-event', 'The event is not paid for with this item');
+  }
+  await Payments.updateAsync(paymentId, eventId ? { $set: { eventId } } : { $unset: { eventId: '' } });
+  await record(userId, 'payments', eventId ? 'setEvent' : 'unsetEvent', paymentId, before, await Payments.findOneAsync(paymentId));
 };
 
 /** Connect the payment to one of its member's memberships that has no payment. */

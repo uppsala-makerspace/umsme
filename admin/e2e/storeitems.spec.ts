@@ -154,4 +154,19 @@ test.describe('Store items', () => {
     await expect(page.getByText(/For the event:/)).toBeVisible();
     await expect(page.getByRole('link', { name: /E2E betald kurs/ })).toBeVisible();
   });
+
+  test('a purchase made without choosing its event is connected to it afterwards', async ({ page }) => {
+    await openItem(page, 'E2E kursavgift medlem');
+    await openTab(page, /^purchases/i);
+    await itemRows(page).filter({ hasText: 'Dagny Rabatt' }).first().click();
+    await expect(page.getByText(/For the event:/)).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'For the event' }).click();
+    // Those paid for with the item within a month of it: yesterday's and today's.
+    await page.getByRole('option', { name: /E2E betald kurs/ }).first().click();
+    await expect(page.getByText(/For the event:/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /E2E betald kurs/ })).toBeVisible();
+    await page.getByRole('combobox', { name: 'For the event' }).click();
+    await page.getByRole('option', { name: 'No event' }).click();
+    await expect(page.getByText(/For the event:/)).toHaveCount(0);
+  });
 });

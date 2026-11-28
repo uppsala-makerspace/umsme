@@ -759,6 +759,7 @@
   "eventToPay": "Tillfället betalas i webbshoppen: {{item}}.",
   "participantPaid": "Betalt",
   "participantsOtherPayers": "Har betalat utan anmälan",
+  "participantsPayers": "Har betalat",
   "activityMembersOnly": "Endast för medlemmar",
   "activityOpenToAll": "Öppen för alla",
   "activityContact": "Kontakt",

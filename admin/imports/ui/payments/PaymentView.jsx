@@ -11,11 +11,13 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Link from '@mui/material/Link';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
+import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableRow from '@mui/material/TableRow';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { MemberSelect } from '../components/MemberSelect';
 import { eventPath } from '../activities/paths';
@@ -41,15 +43,16 @@ const membershipFacts = (ms) => [
 
 /**
  * A payment and its filing: whose it is, whether it is for a membership,
- * and which; or the item a webshop purchase paid for. Every change takes
- * effect at once.
+ * and which; or the item a webshop purchase paid for, and the event it was
+ * for, which may be set afterwards among those paid for with its item near
+ * its date (`eventChoices`). Every change takes effect at once.
  *
  * @param {{ detail: object, busy?: boolean, error?: string, search: (query) => Promise<object[]>,
- *           on: { assign, unassign, setOther, link, unlink, newMembership, remove } }} props
+ *           on: { assign, unassign, setOther, setEvent, link, unlink, newMembership, remove } }} props
  *   `detail` as payments.detail returns it.
  */
 export const PaymentView = ({ detail, busy = false, error, search, on, comments }) => {
-  const { payment, member, membership, initiatedPayment, storeItem, event, linkable } = detail;
+  const { payment, member, membership, initiatedPayment, storeItem, event, eventChoices = [], linkable } = detail;
   const [asking, setAsking] = useState(null);
   const [chosen, setChosen] = useState(null);
   const ask = (title, text, confirmLabel, then) => setAsking({ title, text, confirmLabel, then });
@@ -87,6 +90,20 @@ export const PaymentView = ({ detail, busy = false, error, search, on, comments 
             <Typography variant="body1" sx={{ mb: 1 }}>
               For the event: <Link href={eventPath(event._id)}>{event.name?.sv || event._id}, {dateTime(event.start)}</Link>
             </Typography>
+          )}
+          {(eventChoices.length > 0 || event) && (
+            <TextField select size="small" label="For the event" value={payment.eventId || ''} disabled={busy}
+              onChange={(e) => on.setEvent(e.target.value || null)}
+              helperText="Events paid for with this item, within a month of the payment"
+              sx={{ minWidth: 360, mb: 2 }}>
+              <MenuItem value="">No event</MenuItem>
+              {event && !eventChoices.some((e) => e._id === event._id) && (
+                <MenuItem value={event._id}>{event.name?.sv || event._id}, {dateTime(event.start)}</MenuItem>
+              )}
+              {eventChoices.map((e) => (
+                <MenuItem key={e._id} value={e._id}>{e.name?.sv || e._id}, {dateTime(e.start)}</MenuItem>
+              ))}
+            </TextField>
           )}
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Classified by the item it paid for, so there is nothing to file by hand here: no membership to connect, and the buyer is already known.

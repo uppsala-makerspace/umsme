@@ -6,8 +6,9 @@ import { initiatedPayments as InitiatedPayments } from '/imports/common/collecti
 import { Members } from '/imports/common/collections/members';
 import { StoreItems } from '/imports/common/collections/storeItems';
 import { zonedDayAt } from '/imports/common/lib/days';
+import { setPaymentEvent } from '/imports/common/server/payments/payments';
 import {
-  eventsForItem, checkEventForItem, paidBy, eventPayers, eventPrices, eventPaymentFor,
+  eventsForItem, checkEventForItem, paidBy, eventPayers, eventPrices, eventPaymentFor, startsToday, eventsAround,
 } from '/imports/common/server/activities/eventPayments';
 
 // Paying for an event in the web shop: which events an item is for, who has
@@ -34,6 +35,7 @@ describe('event payments', function () {
       event('off', new Date(now.getTime() + HOUR), { status: 'cancelled' }),
       event('next', new Date(now.getTime() + 10 * 24 * HOUR)),
       event('past', new Date(now.getTime() - 3 * 24 * HOUR)),
+      event('yday', new Date(now.getTime() - 24 * HOUR)),
       event('own', new Date(now.getTime() + 2 * HOUR), { memberStoreItemId: `${prefix}x` }),
     ]);
     await raw(Members).insertMany([
@@ -43,6 +45,8 @@ describe('event payments', function () {
     await raw(Payments).insertMany([
       { _id: `${prefix}p1`, member: `${prefix}anna`, amount: 100, date: new Date(now.getTime() - 2 * HOUR), storeItem: `${prefix}m`, eventId: `${prefix}today` },
       { _id: `${prefix}p2`, member: `${prefix}bo`, amount: 100, date: new Date(now.getTime() - HOUR), storeItem: `${prefix}m`, eventId: `${prefix}today`, comment: 'För Cilla' },
+      { _id: `${prefix}p3`, member: `${prefix}bo`, amount: 100, date: now, storeItem: `${prefix}m` },
+      { _id: `${prefix}p4`, member: `${prefix}bo`, amount: 700, date: now },
     ]);
     Object.assign(ids, { m: { _id: `${prefix}m` }, n: { _id: `${prefix}n` }, x: { _id: `${prefix}x` } });
   });
@@ -51,11 +55,12 @@ describe('event payments', function () {
     for (const c of [StoreItems, Activities, Events, Members, Payments]) await raw(c).deleteMany({ _id: { $regex: `^${prefix}` } });
   });
 
-  it('offers the day\'s events using the item, not called off, earliest first', async function () {
+  it('offers the events of the day and the day before using the item, not called off, earliest first', async function () {
     const events = await eventsForItem(ids.m, { now });
-    assert.deepStrictEqual(events.map((e) => e._id), [`${prefix}today`, `${prefix}later`]);
+    assert.deepStrictEqual(events.map((e) => e._id), [`${prefix}yday`, `${prefix}today`, `${prefix}later`]);
     // The event that names another item for members still uses the activity's for others.
-    assert.deepStrictEqual((await eventsForItem(ids.n, { now })).map((e) => e._id), [`${prefix}today`, `${prefix}own`, `${prefix}later`]);
+    assert.deepStrictEqual((await eventsForItem(ids.n, { now })).map((e) => e._id), [`${prefix}yday`, `${prefix}today`, `${prefix}own`, `${prefix}later`]);
+    assert.deepStrictEqual(events.map((e) => startsToday(e, now)), [false, true, true]);
   });
 
   it('adds the event one came from on another day, while it is still to be paid for', async function () {
@@ -66,6 +71,9 @@ describe('event payments', function () {
 
   it('checks the event a purchase is for', async function () {
     assert.strictEqual((await checkEventForItem(`${prefix}today`, ids.m, now))._id, `${prefix}today`);
+    // Yesterday's may still be paid for today, not the day after.
+    assert.strictEqual((await checkEventForItem(`${prefix}yday`, ids.m, now))._id, `${prefix}yday`);
+    await assert.rejects(checkEventForItem(`${prefix}yday`, ids.m, new Date(now.getTime() + 24 * HOUR)), /bad-event/);
     for (const [eventId, item] of [['off', ids.m], ['past', ids.m], ['own', ids.m], ['nothing', ids.m]]) {
       await assert.rejects(checkEventForItem(`${prefix}${eventId}`, item, now), /bad-event/, eventId);
     }
@@ -75,6 +83,23 @@ describe('event payments', function () {
     assert.deepStrictEqual([...(await paidBy([`${prefix}today`, `${prefix}later`], `${prefix}anna`))], [`${prefix}today`]);
     const payers = await eventPayers(`${prefix}today`);
     assert.deepStrictEqual(payers.map((p) => [p.name, p.comment]), [['Anna Betalar', null], ['Bo Vän', 'För Cilla']]);
+  });
+
+  it('offers board and admin the events using the item near the payment, latest first', async function () {
+    const around = (await eventsAround(`${prefix}m`, now)).map((e) => e._id);
+    assert.deepStrictEqual(around, [`${prefix}next`, `${prefix}later`, `${prefix}today`, `${prefix}yday`, `${prefix}past`]);
+    assert.deepStrictEqual((await eventsAround(`${prefix}m`, now, { days: 2 })).map((e) => e._id), [`${prefix}later`, `${prefix}today`, `${prefix}yday`]);
+  });
+
+  it('sets the event of a purchase afterwards, one paid for with its item, and takes it off', async function () {
+    const eventOf = async (id) => (await raw(Payments).findOne({ _id: `${prefix}${id}` })).eventId;
+    await setPaymentEvent(`${prefix}p3`, `${prefix}past`, { userId: 'u1' });
+    assert.strictEqual(await eventOf('p3'), `${prefix}past`);
+    await assert.rejects(setPaymentEvent(`${prefix}p3`, `${prefix}own`, { userId: 'u1' }), /bad-event/);
+    await assert.rejects(setPaymentEvent(`${prefix}p3`, `${prefix}nothing`, { userId: 'u1' }), /not-found/);
+    await assert.rejects(setPaymentEvent(`${prefix}p4`, `${prefix}today`, { userId: 'u1' }), /not-purchase/);
+    await setPaymentEvent(`${prefix}p3`, null, { userId: 'u1' });
+    assert.strictEqual(await eventOf('p3'), undefined);
   });
 
   it('gives the prices for members and others', async function () {

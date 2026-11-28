@@ -4,7 +4,7 @@ import { Memberships } from '/imports/common/collections/memberships';
 import { Members } from '/imports/common/collections/members';
 import { StoreItems } from '/imports/common/collections/storeItems';
 import { initiatedPayments } from '/imports/common/collections/initiatedPayments';
-import { paidEventSummary } from '/imports/common/server/activities/eventPayments';
+import { paidEventSummary, eventsAround } from '/imports/common/server/activities/eventPayments';
 
 /**
  * What the payment pages show, worked out on the server: pages of the
@@ -76,8 +76,12 @@ export const paymentDetail = async (paymentId) => {
     membership: membership || null,
     initiatedPayment: payment.initiatedBy ? (await initiatedPayments.findOneAsync(payment.initiatedBy)) || null : null,
     storeItem: payment.storeItem ? (await StoreItems.findOneAsync(payment.storeItem, { fields: { name: 1, code: 1 } })) || null : null,
-    // The event a purchase paid for, when the buyer chose one.
+    // The event a purchase paid for, chosen by the buyer or set afterwards.
     event: payment.eventId ? await paidEventSummary(payment.eventId) : null,
+    // The events it may be set to: those paid for with its item, near its date.
+    eventChoices: payment.storeItem
+      ? (await eventsAround(payment.storeItem, payment.date || new Date())).map((e) => ({ _id: e._id, name: e.name, start: e.start }))
+      : [],
     linkable: member && !membership && !payment.other && !payment.storeItem
       ? await Memberships.find({ mid: member._id, pid: { $exists: false } }, { sort: { start: -1 } }).fetchAsync()
       : [],

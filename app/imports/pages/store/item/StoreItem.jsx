@@ -13,9 +13,10 @@ import { eventWhen } from "../../activities/components/format";
 /**
  * One item, and the form for buying it: the amount when the buyer sets it, the
  * comment when the item asks for one, the terms, and the Swish method. When
- * events are paid for with it (`item.events`: the day's, and `eventId`, the
- * one the buyer came from), which one the purchase is for, that one or the
- * day's only one chosen to begin with; and a warning when the buyer has paid
+ * events are paid for with it (`item.events`: the day's and the day before's,
+ * and `eventId`, the one the buyer came from), which one the purchase is for,
+ * that one or today's only one chosen to begin with, never yesterday's; and a
+ * warning when the buyer has paid
  * for the chosen one already (they may pay again, for a friend say).
  *
  * Everything validated here is validated again on the server — this is guidance
@@ -67,7 +68,8 @@ const StoreItem = ({
       (item.maxPrice === null || numericAmount <= item.maxPrice));
   const commentOk = !item.commentRequired || comment.trim().length > 0;
   const events = item.events || [];
-  const defaultEvent = events.find((e) => e._id === eventId)?._id || (events.length === 1 ? events[0]._id : "");
+  const todays = events.filter((e) => e.today);
+  const defaultEvent = events.find((e) => e._id === eventId)?._id || (todays.length === 1 ? todays[0]._id : "");
   const forEvent = chosenEvent === undefined ? defaultEvent : chosenEvent;
   const paidAlready = events.find((e) => e._id === forEvent)?.paid;
   const canSubmit = item.canBuy && amountOk && commentOk && accepted && !isPaying;

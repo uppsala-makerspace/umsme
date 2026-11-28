@@ -214,7 +214,7 @@ const ParticipantList = ({
       )}
       {otherPayers?.length > 0 && (
         <div className="mt-3 pt-3 border-t border-gray-100">
-          <h4 className="m-0 mb-1 text-sm font-semibold text-gray-700">{t("participantsOtherPayers")}</h4>
+          <h4 className="m-0 mb-1 text-sm font-semibold text-gray-700">{t(takesRegistrations ? "participantsOtherPayers" : "participantsPayers")}</h4>
           <ul className="list-none p-0 m-0">
             {otherPayers.map((p, i) => (
               <li key={i} className="py-1 text-sm">

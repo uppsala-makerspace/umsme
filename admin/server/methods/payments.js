@@ -2,7 +2,7 @@ import { Meteor } from 'meteor/meteor';
 import { check, Match } from 'meteor/check';
 import { requireRole, DOMAIN_ROLES } from '/imports/common/server/authz';
 import {
-  assignPaymentMember, unassignPaymentMember, setPaymentOther, linkPaymentMembership, unlinkPaymentMembership,
+  assignPaymentMember, unassignPaymentMember, setPaymentOther, setPaymentEvent, linkPaymentMembership, unlinkPaymentMembership,
   removePayment, suggestMembership, createMembership, updateMembership, removeMembership,
 } from '/imports/common/server/payments/payments';
 import { paymentsPage, paymentDetail, membershipDetail } from '../payments/lists';
@@ -44,6 +44,13 @@ Meteor.methods({
     check(other, Boolean);
     await requireRole(this.userId, roles);
     await setPaymentOther(paymentId, other, as(this));
+  },
+  /** The event a webshop purchase paid for, set afterwards; null takes it off. */
+  async 'payments.setEvent'(paymentId, eventId) {
+    check(paymentId, String);
+    check(eventId, Match.OneOf(null, String));
+    await requireRole(this.userId, roles);
+    await setPaymentEvent(paymentId, eventId, as(this));
   },
   async 'payments.linkMembership'(paymentId, membershipId) {
     check(paymentId, String);

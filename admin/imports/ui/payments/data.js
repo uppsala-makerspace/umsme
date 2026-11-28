@@ -31,6 +31,7 @@ export const paymentDetail = (paymentId) => Meteor.callAsync('payments.detail', 
 export const assignMember = (paymentId, memberId) => Meteor.callAsync('payments.assignMember', paymentId, memberId);
 export const unassignMember = (paymentId) => Meteor.callAsync('payments.unassignMember', paymentId);
 export const setOther = (paymentId, other) => Meteor.callAsync('payments.setOther', paymentId, other);
+export const setEvent = (paymentId, eventId) => Meteor.callAsync('payments.setEvent', paymentId, eventId || null);
 export const linkMembership = (paymentId, membershipId) => Meteor.callAsync('payments.linkMembership', paymentId, membershipId);
 export const unlinkMembership = (paymentId) => Meteor.callAsync('payments.unlinkMembership', paymentId);
 export const removePayment = (paymentId) => Meteor.callAsync('payments.remove', paymentId);

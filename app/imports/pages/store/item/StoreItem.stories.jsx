@@ -79,3 +79,18 @@ export const SwishDisabled = {
 };
 
 export const Loading = { args: { ...base, loading: true } };
+
+// Paid for an event: today's chosen to begin with, yesterday's offered too.
+export const ForAnEvent = {
+  args: {
+    ...base,
+    item: {
+      ...FixedPrice.args.item,
+      _id: "s9", code: "kursm", name: { sv: "Kursavgift medlem" }, price: 100,
+      events: [
+        { _id: "e1", name: { sv: "Måla och skåla" }, start: new Date(Date.now() - 26 * 3600000), end: new Date(Date.now() - 24 * 3600000), paid: false, today: false },
+        { _id: "e2", name: { sv: "Måla och skåla" }, start: new Date(Date.now() + 3600000), end: new Date(Date.now() + 3 * 3600000), paid: false, today: true },
+      ],
+    },
+  },
+};

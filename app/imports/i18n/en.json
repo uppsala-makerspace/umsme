@@ -760,6 +760,7 @@
   "eventToPay": "The event is paid for in the web shop: {{item}}.",
   "participantPaid": "Paid",
   "participantsOtherPayers": "Paid without signing up",
+  "participantsPayers": "Have paid",
   "activityMembersOnly": "Members only",
   "activityOpenToAll": "Open to everyone",
   "activityContact": "Contact",

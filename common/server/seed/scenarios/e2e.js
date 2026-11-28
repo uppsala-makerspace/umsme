@@ -356,9 +356,13 @@ export const buildE2e = async ({ people, now }) => {
     activity: paidCourse, start: paidStart, end: new Date(paidStart.getTime() + 2 * 3600000), hostMemberIds: [members.steering._id],
   });
   await makeEvent({ activity: paidCourse, start: at(60, 18), hostMemberIds: [members.steering._id] });
+  // Yesterday's, which the web shop still offers, but never chooses by itself.
+  await makeEvent({ activity: paidCourse, start: at(-1, 17), hostMemberIds: [members.steering._id] });
   await makeRegistration(paidToday, members.family._id, { at: days(-2) });
   await makePurchase(members.family, { _id: memberFee, code: 'kursm', price: 100 }, { at: days(-1), eventId: paidToday });
   await makePurchase(members.quarterly, { _id: memberFee, code: 'kursm', price: 100 }, { at: days(-1), eventId: paidToday, comment: 'För Kalles vän' });
+  // Paid without choosing the event: admin connects it afterwards.
+  await makePurchase(members.discounted, { _id: memberFee, code: 'kursm', price: 100 }, { at: days(-1), comment: 'Glömde välja kursen' });
 
   // The fake door lock: Maja right, Dagny thirty days short (and Ulla, for
   // the test that fixes it), Kalle invited but without an account, Fredrik

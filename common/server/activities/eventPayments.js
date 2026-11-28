@@ -13,7 +13,8 @@ import { zonedDayAt } from '/imports/common/lib/days';
  * names the item members pay with and the one others pay with; none is free
  * for that group. A purchase may carry the event it pays for (`eventId` on
  * the initiated payment and the payment), chosen on the item's page: the
- * event one came from, or one of the day's events that use the item.
+ * event one came from, or one of the events of the day or the day before that
+ * use the item (one may pay the day after, having forgotten).
  */
 
 /**
@@ -33,6 +34,26 @@ const resolvedEvents = async (events) => {
   return events.map((e) => resolveEvent(e, activities.get(e.activityId)));
 };
 
+/**
+ * The events a payment for `itemId` made at `date` may be connected to
+ * afterwards, by board and admin: those using the item that start within
+ * `days` before or after it, not called off, latest first. In admin, for a
+ * purchase made without choosing its event.
+ *
+ * @returns {Promise<object[]>} resolved events
+ */
+export const eventsAround = async (itemId, date, { days = 30 } = {}) => {
+  const span = days * 24 * 3600000;
+  const events = await Events.find({
+    start: { $gte: new Date(date.getTime() - span), $lte: new Date(date.getTime() + span) },
+    status: { $ne: 'cancelled' },
+  }, { sort: { start: -1 } }).fetchAsync();
+  return (await resolvedEvents(events)).filter((e) => usesItem(e, itemId));
+};
+
+/** Whether the event, resolved, is paid for with the item: for members or for others. */
+export const eventUsesItem = (resolved, itemId) => usesItem(resolved, itemId);
+
 /** One event, resolved against its activity; null when there is none. */
 export const resolvedEvent = async (eventId) => {
   const event = eventId ? await Events.findOneAsync(eventId) : null;
@@ -42,19 +63,23 @@ export const resolvedEvent = async (eventId) => {
 const usesItem = (resolved, itemId) =>
   resolved.memberStoreItemId === itemId || resolved.nonMemberStoreItemId === itemId;
 
-/** Whether one may still pay for an event: not called off, and its day (Swedish time) not over. */
-const payable = (resolved, now) => resolved.status !== 'cancelled' && now < zonedDayAt(resolved.start, 1);
+/** Whether one may still pay for an event: not called off, and the day after its day (Swedish time) not over. */
+const payable = (resolved, now) => resolved.status !== 'cancelled' && now < zonedDayAt(resolved.start, 2);
+
+/** Whether an event starts today, Swedish time. */
+export const startsToday = (event, now = new Date()) => event.start >= zonedDayAt(now) && event.start < zonedDayAt(now, 1);
 
 /**
  * The events a purchase of `item` may be for: those using it that start today
- * (Swedish time), not called off, earliest first; and `eventId`, the one the
- * buyer came from, also on another day as long as it is still to be paid for.
+ * or started yesterday (Swedish time), not called off, earliest first; and
+ * `eventId`, the one the buyer came from, also on another day as long as it is
+ * still to be paid for.
  *
  * @returns {Promise<object[]>} resolved events
  */
 export const eventsForItem = async (item, { now = new Date(), eventId = null } = {}) => {
   const today = await Events.find({
-    start: { $gte: zonedDayAt(now), $lt: zonedDayAt(now, 1) },
+    start: { $gte: zonedDayAt(now, -1), $lt: zonedDayAt(now, 1) },
     status: { $ne: 'cancelled' },
   }, { sort: { start: 1 } }).fetchAsync();
   const resolved = (await resolvedEvents(today)).filter((e) => usesItem(e, item._id));
@@ -67,7 +92,7 @@ export const eventsForItem = async (item, { now = new Date(), eventId = null } =
 
 /**
  * The event a purchase of `item` is for, checked: it exists, uses the item,
- * is not called off and its day is not over.
+ * is not called off and the day after its day is not over.
  *
  * @returns {Promise<object>} the resolved event
  */
@@ -130,7 +155,7 @@ export const eventPrices = async (resolved) => {
 /**
  * Paying for an event, for the member looking at it: whether they have paid,
  * and the item to pay with (storeItemFor), `code` null when there is nothing
- * to pay now (free for them, the item off sale, or the event's day over).
+ * to pay now (free for them, the item off sale, or the day after the event's over).
  * Null when they have not paid and there is nothing to pay.
  *
  * @returns {Promise<{ paid: boolean, code: string|null, name: object|null }|null>}

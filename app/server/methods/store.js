@@ -10,7 +10,7 @@ import { summarizeRevenue, revenueYears } from "/imports/common/lib/storeRevenue
 import { amountFor, commentFor, canBuy, swishMessageFor } from "/imports/common/lib/storeRules";
 import { storeItemImageUrlFor } from "/imports/common/server/workshopImage";
 import {
-  hasMembershipNow, eventsForItem, checkEventForItem, paidBy, paidEventSummary,
+  hasMembershipNow, eventsForItem, checkEventForItem, paidBy, paidEventSummary, startsToday,
 } from "/imports/common/server/activities/eventPayments";
 import {
   isSwishDisabled,
@@ -83,8 +83,9 @@ Meteor.methods({
 
   /**
    * One item, by its public code, and the events a purchase of it may be for
-   * (eventsForItem): the day's events using it, and `eventId`, the one the
-   * buyer came from; each with whether the member has paid for it already.
+   * (eventsForItem): the events of the day and the day before using it, and
+   * `eventId`, the one the buyer came from; each with whether the member has
+   * paid for it already, and whether it starts today.
    */
   async "store.getItem"(code, eventId) {
     check(code, String);
@@ -97,7 +98,7 @@ Meteor.methods({
     return {
       ...publicItem(item),
       canBuy: canBuy(item, { hasMembership: await hasMembershipNow(member) }),
-      events: events.map((e) => ({ _id: e._id, name: e.name, start: e.start, end: e.end, paid: paid.has(e._id) })),
+      events: events.map((e) => ({ _id: e._id, name: e.name, start: e.start, end: e.end, paid: paid.has(e._id), today: startsToday(e) })),
     };
   },
 
