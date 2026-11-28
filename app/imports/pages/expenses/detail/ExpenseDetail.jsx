@@ -40,8 +40,9 @@ const ExpenseDetail = ({
   const [note, setNote] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [showRejectReason, setShowRejectReason] = useState(false);
-  // Undoing an approval is confirmed in place, not with window.confirm().
+  // Undoing an approval and removing are confirmed in place, not with window.confirm().
   const [confirmingUnapprove, setConfirmingUnapprove] = useState(false);
+  const [confirmingAbort, setConfirmingAbort] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
   useEffect(() => {
@@ -260,16 +261,23 @@ const ExpenseDetail = ({
             </div>
           )}
 
-          <Button
-            variant="danger"
-            fullWidth
-            disabled={actionLoading}
-            onClick={() => {
-              if (window.confirm(t("expenseAbortConfirm"))) run(onAbort);
-            }}
-          >
-            {t("expenseAbort")}
-          </Button>
+          {confirmingAbort ? (
+            <div className="p-3 bg-yellow-50 border border-yellow-300 rounded-lg text-yellow-800" role="group" aria-label={t("expenseAbort")}>
+              <p className="m-0 mb-2 text-sm">{t("expenseAbortConfirm")}</p>
+              <div className="flex gap-3">
+                <Button type="button" variant="danger" className="flex-1" disabled={actionLoading} onClick={() => run(onAbort)}>
+                  {t("expenseAbort")}
+                </Button>
+                <Button type="button" variant="secondary" className="flex-1" disabled={actionLoading} onClick={() => setConfirmingAbort(false)}>
+                  {t("cancel")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button type="button" variant="danger" fullWidth disabled={actionLoading} onClick={() => setConfirmingAbort(true)}>
+              {t("expenseAbort")}
+            </Button>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2 text-sm text-gray-700">
