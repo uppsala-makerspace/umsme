@@ -4,6 +4,7 @@ import "./categoriesMigration.tests";
 import "./rfid.tests";
 import "./liabilityDates.tests";
 import "./eventPayments.tests";
+import "./expenseAccountSet.tests";
 import "./userMerge.tests";
 import "./mergeRequests.tests";
 import "./stats.tests";

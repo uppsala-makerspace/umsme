@@ -409,14 +409,19 @@ export const buildE2e = async ({ people, now }) => {
       return `e2e/${place}.svg`;
     }
   };
-  const expense = async (place, status, fields = {}) => Expenses.insertAsync({
-    memberId: members.steering._id, type: 'receipt', driveFileId: await receipt(place), mimeType: 'image/svg+xml',
-    status, date: days(-20), createdAt: days(-20), amount: 250, expenseAccountId: ceramicsAccount, place, note: 'Glasyr',
-    ...(status !== 'pending' ? { submittedAt: days(-19) } : {}),
-    ...(['confirmed', 'reimbursed'].includes(status) ? { confirmedAt: days(-18), confirmedBy: members.groupLeader._id } : {}),
-    ...(status === 'reimbursed' ? { reimbursedAt: days(-1), reimbursedBy: members.treasurer._id, reimbursedDate: days(1), bookkeepingAccount: '5010' } : {}),
-    ...fields,
-  });
+  // `expenseAccountId: null`: none, a general one (or a draft without one).
+  const expense = async (place, status, fields = {}) => {
+    const doc = {
+      memberId: members.steering._id, type: 'receipt', driveFileId: await receipt(place), mimeType: 'image/svg+xml',
+      status, date: days(-20), createdAt: days(-20), amount: 250, expenseAccountId: ceramicsAccount, place, note: 'Glasyr',
+      ...(status !== 'pending' ? { submittedAt: days(-19) } : {}),
+      ...(['confirmed', 'reimbursed'].includes(status) ? { confirmedAt: days(-18), confirmedBy: members.groupLeader._id } : {}),
+      ...(status === 'reimbursed' ? { reimbursedAt: days(-1), reimbursedBy: members.treasurer._id, reimbursedDate: days(1), bookkeepingAccount: '5010' } : {}),
+      ...fields,
+    };
+    if (!doc.expenseAccountId) delete doc.expenseAccountId;
+    return Expenses.insertAsync(doc);
+  };
   await expense('E2E draft', 'pending');
   await expense('E2E confirm', 'submitted');
   await expense('E2E reject', 'submitted');
@@ -435,6 +440,13 @@ export const buildE2e = async ({ people, now }) => {
   // approve, as the ceramics ones (which have approvers) are not.
   const unattendedAccount = await account('E2E obevakat', { groupIds: [premisesGroup] });
   await expense('E2E unattended', 'submitted', { expenseAccountId: unattendedAccount, note: 'Obevakat utlägg' });
+  // From a member in no group with an account, agreed beforehand: one sent in
+  // as general, for the board to put on an account (the unattended one, so
+  // that the counts stay), and one on the ceramics account, which its
+  // approvers see marked; and a draft to send in on another group's account.
+  await expense('E2E general', 'submitted', { memberId: members.base._id, expenseAccountId: null, outsideAccount: true, note: 'Allmänt utlägg, Bertil sa ok' });
+  await expense('E2E outside', 'submitted', { memberId: members.base._id, outsideAccount: true, note: 'Utanför kontot, Gustav sa ok' });
+  await expense('E2E outside draft', 'pending', { memberId: members.quarterly._id, expenseAccountId: null, note: 'Utkast utanför' });
   await expense('E2E invoice', 'confirmed', { type: 'invoice', dueDate: days(10), amount: 1200 });
   await expense('E2E unreimburse', 'reimbursed');
   await expense('E2E paid', 'reimbursed', { amount: 480 });

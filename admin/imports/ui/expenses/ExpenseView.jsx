@@ -28,18 +28,21 @@ const Row = ({ label, children }) => (
 
 /**
  * One expense: what it is, who to pay and how, the receipt, and what can be
- * done with it now: confirm or reject a submitted one, reimburse (or pay) a
- * confirmed one, or undo either.
+ * done with it now: set or change the account of a submitted one (a general
+ * one has none, and is confirmed only once it has one), confirm or reject a
+ * submitted one, reimburse (or pay) a confirmed one, or undo either. One sent
+ * in from outside the submitter's accounts says so (`outsideAccount`).
  *
  * @param {{ expense: object, payee?: object, receipt?: string|null, accountOptions: Array<{ account, name }>,
  *           busy?: boolean, error?: string, today: string,
- *           onConfirm: () => void, onUnconfirm: () => void, onReject: (reason) => void,
+ *           onConfirm: () => void, onSetAccount: (accountId) => void, onUnconfirm: () => void, onReject: (reason) => void,
  *           onReimburse: (account, day) => void, onUnreimburse: () => void }} props
  *   `payee` as expenses.payee returns it; `receipt` undefined while it is fetched, null if there is none.
  */
 export const ExpenseView = ({
-  expense, payee, receipt, accountOptions, busy = false, error, today, onConfirm, onUnconfirm, onReject, onReimburse, onUnreimburse,
+  expense, payee, receipt, accountOptions, busy = false, error, today, onConfirm, onSetAccount, onUnconfirm, onReject, onReimburse, onUnreimburse,
 }) => {
+  const [newAccountId, setNewAccountId] = useState(expense.expenseAccountId || '');
   const [asking, setAsking] = useState(null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -60,6 +63,12 @@ export const ExpenseView = ({
         {invoice ? 'Invoice' : 'Expense'} <Chip size="small" color={STATUS_COLOR[expense.status] || 'default'} label={statusText(expense)} sx={{ verticalAlign: 'middle' }} />
       </Typography>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {expense.outsideAccount && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          <strong>Not a sender approved beforehand.</strong> The member is in no group with {expense.expenseAccountId ? 'this account' : 'an account'}
+          {expense.expenseAccountId ? '' : ' and sent it in unspecified, without an account'}. Approve it only if it was agreed beforehand; see the note.
+        </Alert>
+      )}
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
         <Box sx={{ flex: 1 }}>
           <Table size="small">
@@ -69,7 +78,7 @@ export const ExpenseView = ({
               <Row label={invoice ? 'Invoice date' : 'Date'}>{isoDay(expense.date)}</Row>
               {invoice && <Row label="Due date">{expense.dueDate ? <strong>{isoDay(expense.dueDate)}</strong> : null}</Row>}
               <Row label="Amount">{expense.amount ? kr(expense.amount) : null}</Row>
-              <Row label="Account">{payee?.accountName || '—'}{payee?.accountDimensions && <Typography component="span" variant="body2" color="text.secondary"> [{payee.accountDimensions}]</Typography>}</Row>
+              <Row label="Account">{payee?.accountName || (expense.expenseAccountId ? '—' : 'Unspecified (no account)')}{payee?.accountDimensions && <Typography component="span" variant="body2" color="text.secondary"> [{payee.accountDimensions}]</Typography>}</Row>
               <Row label={invoice ? 'Supplier' : 'Place'}>{expense.place || null}</Row>
               <Row label="Note">{expense.note || null}</Row>
               <Row label="Created">{isoDay(expense.createdAt)}</Row>
@@ -99,9 +108,26 @@ export const ExpenseView = ({
             </Alert>
           )}
 
+          {expense.status === 'submitted' && (
+            <Stack direction="row" spacing={1} sx={{ mt: 2, alignItems: 'flex-start' }}>
+              <TextField select size="small" label={expense.expenseAccountId ? 'Change account' : 'Set account'} value={newAccountId}
+                onChange={(e) => setNewAccountId(e.target.value)} slotProps={native} sx={{ minWidth: 260 }}
+                helperText="It goes on to the account's approvers">
+                <option value="">—</option>
+                {(payee?.accountChoices || []).map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+              </TextField>
+              <Button variant="outlined" disabled={busy || !newAccountId || newAccountId === expense.expenseAccountId}
+                onClick={() => onSetAccount(newAccountId)}>
+                Save account
+              </Button>
+            </Stack>
+          )}
+
           <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
             {expense.status === 'submitted' && (
-              <Button variant="contained" color="success" disabled={busy} onClick={() => ask('Confirm this expense?', 'The expense can then be reimbursed.', 'Confirm', onConfirm)}>Confirm</Button>
+              <Button variant="contained" color="success" disabled={busy || !expense.expenseAccountId}
+                title={expense.expenseAccountId ? undefined : 'Set an account first'}
+                onClick={() => ask('Confirm this expense?', 'The expense can then be reimbursed.', 'Confirm', onConfirm)}>Confirm</Button>
             )}
             {expense.status === 'confirmed' && (
               <Button variant="outlined" disabled={busy}

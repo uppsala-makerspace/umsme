@@ -76,11 +76,13 @@ const VISIBLE_TO_REVIEWER = ["submitted", "confirmed", "rejected", "reimbursed"]
  * @param {{memberId: string, accountIds: Array<string>}} reviewer
  * @return {boolean}
  */
-export const canViewExpense = (expense, { memberId, accountIds = [] } = {}) => {
-  if (!expense || !expense.expenseAccountId) return false;
+export const canViewExpense = (expense, { memberId, accountIds = [], reviewerRole = false } = {}) => {
+  if (!expense) return false;
   if (!VISIBLE_TO_REVIEWER.includes(expense.status)) return false;
   if (expense.memberId === memberId) return false;
-  return accountIds.includes(expense.expenseAccountId);
+  // A general one (no account): for the reviewer roles, who set its account.
+  if (!expense.expenseAccountId) return reviewerRole;
+  return reviewerRole || accountIds.includes(expense.expenseAccountId);
 };
 
 /**
@@ -117,4 +119,46 @@ export const canUnapproveExpense = (expense, { memberId, accountIds = [] } = {})
   if (!expense.expenseAccountId) return false;
   if (expense.memberId === memberId) return false;
   return accountIds.includes(expense.expenseAccountId);
+};
+
+/**
+ * Whether this member may reject this expense: whoever may approve it, and,
+ * for a general one (submitted without an account), a holder of a reviewer
+ * role. A general one is never approved before it has an account.
+ *
+ * @param {object} expense
+ * @param {{memberId: string, accountIds: Array<string>, reviewerRole?: boolean}} reviewer
+ * @return {boolean}
+ */
+export const canRejectExpense = (expense, reviewer = {}) => {
+  if (canReviewExpense(expense, reviewer)) return true;
+  return !!expense && expense.status === "submitted" && !expense.expenseAccountId
+    && expense.memberId !== reviewer.memberId && !!reviewer.reviewerRole;
+};
+
+/**
+ * Whether this member may set or change the account of a submitted expense,
+ * sending it on to that account's approvers: a holder of a reviewer role,
+ * never on their own.
+ *
+ * @param {object} expense
+ * @param {{memberId: string, reviewerRole?: boolean}} reviewer
+ * @return {boolean}
+ */
+export const canSetExpenseAccount = (expense, { memberId, reviewerRole = false } = {}) =>
+  !!expense && expense.status === "submitted" && expense.memberId !== memberId && reviewerRole;
+
+/**
+ * Whether an expense submitted on `accountId` (none: general) comes from
+ * outside the submitter's accounts: they do not have it through their groups.
+ * One who may spend on every account (admin, board, the treasurer) never is.
+ *
+ * @param {string|null} accountId
+ * @param {Array<string>} spendableIds  The accounts of the submitter's groups
+ * @param {boolean} seesAll  May spend on every account
+ * @return {boolean}
+ */
+export const isOutsideAccount = (accountId, spendableIds = [], seesAll = false) => {
+  if (seesAll) return false;
+  return !accountId || !spendableIds.includes(accountId);
 };

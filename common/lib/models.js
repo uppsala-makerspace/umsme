@@ -1011,7 +1011,7 @@ export const models = {
     },
     "groupIds.$": { type: String, autoform: { omit: true } },
     // Members allowed to approve expenses on this account (guideline: at least
-    // two). Stored now; the approval flow itself is still role-based.
+    // two); see common/lib/expenseApproval.js.
     approverMemberIds: {
       label: "Expense approvers",
       type: Array,
@@ -1085,12 +1085,21 @@ export const models = {
       autoform: { omit: true },
     },
     amount: { label: "Amount", type: Number, optional: true },
+    // None on a submitted expense: a general one, sent in without knowing the
+    // account; admin, board or the treasurer set it before it can be approved.
     expenseAccountId: {
       label: "Expense account",
       type: String,
       max: 50,
       optional: true,
     },
+    // Chosen as general (no account) by its submitter while a draft: sent in
+    // so; gone once an account is chosen or set.
+    general: { label: "General", type: Boolean, optional: true, autoform: { omit: true } },
+    // Set when submitted: the submitter had no right to the account through
+    // their groups, or sent it in as general. Such an expense needs to have
+    // been agreed beforehand; the reviewers are told so.
+    outsideAccount: { label: "Outside the submitter's accounts", type: Boolean, optional: true, autoform: { omit: true } },
     // Place of purchase, or the supplier for an invoice.
     place: {
       label: "Place of purchase / supplier",

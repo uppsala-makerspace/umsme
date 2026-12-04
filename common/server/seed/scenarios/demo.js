@@ -548,7 +548,22 @@ export const buildDemo = async ({ random, people, now }) => {
       ...(status === 'reimbursed' ? { reimbursedAt: at(10), reimbursedBy: personas.treasurer._id, reimbursedDate: at(10), bookkeepingAccount: '5010' } : {}),
     });
   }
-  log(`30 expenses, ${receiptsStored} with a receipt picture`);
+  // From a member in no group with an account, agreed beforehand: one sent in
+  // as general, for the board to put on an account, and one on the wood
+  // workshop's account, marked for its approvers (outsideAccount).
+  const outsider = personas.base._id;
+  for (const [place, note, accountId] of [
+    ['Jula', 'Lim till verkstaden, styrelsen sa ok', null],
+    ['Bauhaus', 'Sandpapper, Gustav sa ok innan', accounts[Object.keys(accounts)[0]]],
+  ]) {
+    const date = days(-4);
+    await Expenses.insertAsync({
+      memberId: outsider, type: 'receipt', driveFileId: `demo/receipt-outside-${place}.svg`, mimeType: 'image/svg+xml',
+      status: 'submitted', date, createdAt: date, submittedAt: days(-3), amount: 189, place, note, outsideAccount: true,
+      ...(accountId ? { expenseAccountId: accountId } : {}),
+    });
+  }
+  log(`32 expenses, ${receiptsStored} with a receipt picture`);
 
   // --- Announcements and mails ---------------------------------------------
   const sendMail = async (subject, template, sentAt) => Mails.insertAsync({

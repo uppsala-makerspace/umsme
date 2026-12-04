@@ -7,6 +7,8 @@ import Expenses from "./Expenses.jsx";
 
 export default () => {
   const user = useTracker(() => Meteor.user());
+  // Opened straight from a link, the login is still under way: wait for it.
+  const loggingIn = useTracker(() => Meteor.loggingIn());
   const [loading, setLoading] = useState(true);
   const [expenses, setExpenses] = useState([]);
   const [toApprove, setToApprove] = useState([]);
@@ -70,7 +72,7 @@ export default () => {
     };
   }, [user?._id, budgetView, budgetYear, loading]);
 
-  if (!Meteor.userId()) {
+  if (!Meteor.userId() && !loggingIn) {
     return <Navigate to="/login" />;
   }
 

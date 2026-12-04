@@ -24,6 +24,7 @@ export const expensePayee = (docId) => Meteor.callAsync('expenses.payee', docId)
 export const receiptUrl = (docId) => Meteor.callAsync('expenses.adminGetReceiptUrl', docId).then((res) => res?.url || null);
 export const accountingConfig = () => Meteor.callAsync('accounting.config');
 export const confirmExpense = (docId) => Meteor.callAsync('expenses.confirm', docId);
+export const setExpenseAccount = (docId, accountId) => Meteor.callAsync('expenses.setAccount', docId, accountId);
 export const unconfirmExpense = (docId) => Meteor.callAsync('expenses.unconfirm', docId);
 export const rejectExpense = (docId, reason) => Meteor.callAsync('expenses.reject', docId, reason);
 /** The day picked is a local calendar date. */

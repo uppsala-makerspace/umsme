@@ -18,9 +18,13 @@ export default () => {
   const returnTo = safeReturnTo(searchParams.get("returnTo"));
   const doneTo = returnTo || "/expenses";
   const user = useTracker(() => Meteor.user());
+  // Opened straight from a link, the login is still under way: wait for it.
+  const loggingIn = useTracker(() => Meteor.loggingIn());
   const [loading, setLoading] = useState(true);
   const [expense, setExpense] = useState(null);
   const [accounts, setAccounts] = useState([]);
+  // Admin and board may use every account: no warning for another one, or none.
+  const [mayUseAll, setMayUseAll] = useState(false);
   const [placeSuggestions, setPlaceSuggestions] = useState([]);
   const [error, setError] = useState(null);
 
@@ -29,8 +33,9 @@ export default () => {
       setLoading(true);
       const exp = await Meteor.callAsync("expenses.getOne", expenseId);
       setExpense(exp);
-      const accs = await Meteor.callAsync("expenses.getAccounts");
-      setAccounts(accs);
+      const choices = await Meteor.callAsync("expenses.getAccounts");
+      setAccounts(choices.accounts);
+      setMayUseAll(choices.mayUseAll);
       const places = await Meteor.callAsync("expenses.getPlaces");
       setPlaceSuggestions(places);
       setError(null);
@@ -59,10 +64,11 @@ export default () => {
     }
     navigate(doneTo);
   };
-  const onSubmit = async (fields) => {
+  // `general`: sent in without an account, for admin, board or the treasurer to set.
+  const onSubmit = async (fields, { general = false } = {}) => {
     try {
       await Meteor.callAsync("expenses.update", expenseId, fields);
-      await Meteor.callAsync("expenses.submit", expenseId);
+      await Meteor.callAsync("expenses.submit", expenseId, { general });
     } catch (err) {
       reportError(err);
       return;
@@ -112,6 +118,16 @@ export default () => {
       alert(err.reason || err.message);
     }
   };
+  // Setting the account of a submitted one: it goes on to that account's approvers.
+  const onSetAccount = async (accountId) => {
+    try {
+      await Meteor.callAsync("expenses.setAccount", expenseId, accountId);
+      await fetchData();
+      refetchMemberInfo();
+    } catch (err) {
+      alert(err.reason || err.message);
+    }
+  };
   const onReject = async (reason) => {
     try {
       await Meteor.callAsync("expenses.reject", expenseId, reason);
@@ -122,7 +138,7 @@ export default () => {
     }
   };
 
-  if (!Meteor.userId()) {
+  if (!Meteor.userId() && !loggingIn) {
     return <Navigate to="/login" />;
   }
 
@@ -133,6 +149,7 @@ export default () => {
         error={error}
         expense={expense}
         accounts={accounts}
+        mayUseAll={mayUseAll}
         placeSuggestions={placeSuggestions}
         receiptUrl={expense?.receiptUrl || null}
         onSave={onSave}
@@ -143,6 +160,7 @@ export default () => {
         onApprove={onApprove}
         onReject={onReject}
         onUnapprove={onUnapprove}
+        onSetAccount={onSetAccount}
       />
     </Layout>
   );

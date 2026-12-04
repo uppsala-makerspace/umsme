@@ -11,6 +11,7 @@ import { isInvoice } from '/imports/common/lib/expenseType';
 import { check, Match } from 'meteor/check';
 import { requireRole as requireUserRole, DOMAIN_ROLES } from '/imports/common/server/authz';
 import { expensesPage, reimbursedList, expensePayee } from '../expenses/lists';
+import { setExpenseAccount } from '/imports/common/server/expenses/expenses';
 
 // Build a Slack-mrkdwn description of an expense for manager events, with a
 // link back to the admin app (settings.public.adminUrl; omitted if unset).
@@ -107,6 +108,10 @@ Meteor.methods({
     if (expense.status !== 'submitted') {
       throw new Meteor.Error('bad-state', 'Only submitted expenses can be confirmed');
     }
+    // A general one is confirmed once it has an account (expenses.setAccount).
+    if (!expense.expenseAccountId) {
+      throw new Meteor.Error('missing-account', 'Set the expense account before confirming');
+    }
     const actor = await actingMember();
     const me = actor?._id || null;
     await assertMayReviewOwn(expense, me);
@@ -117,6 +122,20 @@ Meteor.methods({
       subject: isInvoice(expense) ? 'Invoice confirmed' : 'Expense confirmed',
       body: await expenseLine(expense, 'confirmed', { by: actor?.name || 'admin' }),
     });
+    return true;
+  },
+
+  /**
+   * Set or change the account of a submitted expense (admin, board or the
+   * treasurer, never their own): a general one, or one on the wrong account.
+   * It goes on to that account's approvers in the app.
+   */
+  'expenses.setAccount': async (expenseId, accountId) => {
+    check(expenseId, String);
+    check(accountId, String);
+    await requireRole(['admin', 'board', 'treasurer']);
+    const actor = await actingMember();
+    await setExpenseAccount(expenseId, accountId, { userId: Meteor.userId(), memberId: actor?._id || null, byName: actor?.name || 'admin' });
     return true;
   },
 

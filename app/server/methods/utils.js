@@ -25,8 +25,9 @@ export const myActiveGroupIds = async (member) => {
 /**
  * Expense accounts the member may spend on: those belonging to any group the
  * member is an active member of (the guideline: a group's members may make
- * expenses on the group's accounts). Admin/board and allowlisted members are
- * not restricted — see expenseAccountsFor.
+ * expenses on the group's accounts). Admin, board and the treasurer are not restricted —
+ * see expenseAccountsFor. Others may still send one in on
+ * another account, or none, as agreed beforehand; it is marked outsideAccount.
  */
 export const myGroupExpenseAccounts = async (member) => {
   const groupIds = await myActiveGroupIds(member);
@@ -37,28 +38,30 @@ export const myGroupExpenseAccounts = async (member) => {
   ).fetchAsync();
 };
 
-/** Whether the account list should be unrestricted for this user. */
-export const seesAllExpenseAccounts = async (member) => {
-  const allowList = Meteor.settings?.private?.expenses?.allowList;
-  if (member?.email && allowList?.length && allowList.includes(member.email)) return true;
+/**
+ * Whether the user may spend on every account, without a warning and
+ * without being marked outsideAccount: the roles that review every expense
+ * (admin, board, the treasurer).
+ */
+export const seesAllExpenseAccounts = async () => {
   const userId = Meteor.userId();
-  return !!userId && (await Roles.userIsInRoleAsync(userId, ["admin", "board"]));
+  return !!userId && (await Roles.userIsInRoleAsync(userId, REVIEWER_ROLES));
 };
 
 /**
- * The expense accounts this member may pick when submitting an expense.
- * Allowlisted members and admin/board see every account; everyone else is
- * limited to the accounts of their groups.
+ * The expense accounts that are this member's own to spend on: every account
+ * for admin, board and the treasurer, the accounts of their groups for everyone else (who
+ * may still pick another, marked outsideAccount).
  */
 export const expenseAccountsFor = async (member) => {
-  if (await seesAllExpenseAccounts(member)) {
+  if (await seesAllExpenseAccounts()) {
     return ExpenseAccounts.find({}, { sort: { name: 1 } }).fetchAsync();
   }
   return myGroupExpenseAccounts(member);
 };
 
-/** Whether the user holds a role that may review every expense. */
-const hasReviewerRole = async () => {
+/** Whether the user holds a role that may review every expense, and set the account of a general one. */
+export const hasReviewerRole = async () => {
   const userId = Meteor.userId();
   return !!userId && (await Roles.userIsInRoleAsync(userId, REVIEWER_ROLES));
 };
@@ -103,6 +106,8 @@ export const reviewAccountIdsFor = async (member) => {
   return {
     approvable: approvableAccountIds(accounts, member._id, reviewer, groupIds),
     assigned: assignedAccountIds(accounts, member._id, reviewer, groupIds),
+    // General expenses (no account) wait for the reviewer roles to set one.
+    reviewerRole: reviewer,
   };
 };
 
@@ -113,8 +118,8 @@ export const canApproveExpenses = async (member) =>
 /**
  * The expense accounts this member may look at: the ones they may spend on
  * plus the ones they may review. Reviewing is the wider of the two for
- * admin/board/treasurer, who get every account that way — deliberately without
- * widening seesAllExpenseAccounts, which decides *spending* and must stay put.
+ * holders of the reviewer roles, who may also spend on every account
+ * (seesAllExpenseAccounts).
  *
  * Returns the spendable ids alongside, since the caller needs to tell the two
  * apart and recomputing them would mean running the same queries twice.
@@ -136,23 +141,25 @@ export const visibleExpenseAccountsFor = async (member) => {
 /** Whether this member may open one particular account's overview. */
 export const canViewExpenseAccount = async (member, account) => {
   if (!account) return false;
-  if (await seesAllExpenseAccounts(member)) return true;
+  if (await seesAllExpenseAccounts()) return true;
   const myGroups = await myActiveGroupIds(member);
   if ((account.groupIds || []).some((g) => myGroups.includes(g))) return true;
   return (await approvableAccountIdsFor(member)).includes(account._id);
 };
 
 /**
- * Whether the current user may see/use the expenses feature: their member
- * email is on the configured allowlist, their account is in the admin/board
- * group (always allowed), they are an active member of a group that has at
- * least one expense account, or they are an appointed approver — an approver
- * with no group accounts of their own still needs to reach their review list.
+ * Whether the current user may see/use the expenses feature: their account
+ * holds the admin, board or treasurer role (always allowed), they are an active member of a group that has at
+ * least one expense account, they are an appointed approver — an approver
+ * with no group accounts of their own still needs to reach their review list —
+ * or they have a paid membership: any member may send in an expense agreed
+ * beforehand, on any account or as a general one (outsideAccount).
  */
 export const expenseAccessAllowed = async (member) => {
-  if (await seesAllExpenseAccounts(member)) return true;
+  if (await seesAllExpenseAccounts()) return true;
   if ((await myGroupExpenseAccounts(member)).length > 0) return true;
-  return canApproveExpenses(member);
+  if (await canApproveExpenses(member)) return true;
+  return hasPaidMembership(member);
 };
 
 /**

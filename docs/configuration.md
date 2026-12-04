@@ -80,7 +80,6 @@ storage event publications reactive without polling-driver limitations.
 | `private.slackChannelsPath`       | Path to Slack channels JSON                |
 | `private.slack.botToken`          | Slack bot token                            |
 | `private.googleDrive`             | Receipt storage for expenses (see section 12) |
-| `private.expenses.allowList`      | Member emails permitted to use the expenses feature (see section 12). Absent/empty => nobody. |
 | `private.receiptTokenSecret`      | Secret for signing receipt-image URLs (see section 12). If unset, a random per-process secret is used. |
 | `serviceConfigurations`           | OAuth credentials (Google, Facebook)       |
 | `tests.path`                      | Absolute path to the test-questions root. Same setting in admin's `settings.json`. See [certificates.md](certificates.md#7b-test-based-certificates). |
@@ -421,19 +420,12 @@ Because an `<img>` request carries no login session, the URL is authorized by a 
 
 nginx must proxy `/api/expenses` to both the app and admin upstreams (it already proxies `/api/certificates` for the admin RFID endpoints, which need no IP allowlist since they ask for `private.rfidApiKey`; see docs/certificates.md, section 10).
 
-### Who can submit expenses (`app/settings.json`)
+### Who can submit expenses
 
-The member-facing expenses feature is gated by an allowlist of member emails:
-
-```json
-{
-  "private": {
-    "expenses": { "allowList": ["treasurer@example.com", "board-member@example.com"] }
-  }
-}
-```
-
-Only listed members see the Expenses entry (Home card + hamburger menu) and may call the expense methods — the server enforces the same list, so it is a real restriction, not just hidden UI. **An absent or empty `allowList` means nobody**: the feature stays disabled until at least one email is configured. Emails are matched against the member's `Members.email`.
+No setting: every member with a paid membership may send in an expense, on
+their groups' accounts or, agreed beforehand, on another account or as a
+general one (see [expenses.md](expenses.md), sections 2 and 3). The former
+`private.expenses.allowList` is no longer read and can be removed.
 
 The "Open in admin" links in the expense manager events are built from `public.adminUrl` (see below) — both the app's `expenseSubmitted` event and the admin's `expenseConfirmed`/`expenseReimbursed` events use it. If `public.adminUrl` is unset, the message is still sent without a link.
 

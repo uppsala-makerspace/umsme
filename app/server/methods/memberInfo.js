@@ -103,8 +103,8 @@ Meteor.methods({
     const swishAllowList = Meteor.settings?.private?.swish?.allowList;
     const swishAllowed = !swishAllowList?.length || swishAllowList.includes(member.email);
 
-    // Expenses are allowed for allowlisted emails, plus anyone in the
-    // admin/board group (regardless of the allowlist).
+    // Expenses are for members with a paid membership, group accounts or
+    // approvals, and admin/board (expenseAccessAllowed).
     const expensesAllowed = await expenseAccessAllowed(member);
 
     // Group counters for the home screen's Groups card. Rides along in this
@@ -124,11 +124,15 @@ Meteor.methods({
 
     // The expenses waiting for this member's review, as in expenses.getToApprove:
     // submitted, on an account that is theirs to review (assignedAccountIds,
-    // not every one a reviewer role lets them review), not their own. For the
-    // Expenses card.
-    const assigned = expensesAllowed ? (await reviewAccountIdsFor(member)).assigned : [];
-    const expensesToApprove = assigned.length
-      ? await Expenses.find({ status: "submitted", expenseAccountId: { $in: assigned }, memberId: { $ne: member._id } }).countAsync()
+    // not every one a reviewer role lets them review), or, for a reviewer
+    // role, general ones without an account; not their own. For the Expenses card.
+    const { assigned, reviewerRole } = expensesAllowed ? await reviewAccountIdsFor(member) : { assigned: [], reviewerRole: false };
+    const waitingAccounts = [
+      ...(assigned.length ? [{ expenseAccountId: { $in: assigned } }] : []),
+      ...(reviewerRole ? [{ expenseAccountId: { $exists: false } }] : []),
+    ];
+    const expensesToApprove = waitingAccounts.length
+      ? await Expenses.find({ status: "submitted", memberId: { $ne: member._id }, $or: waitingAccounts }).countAsync()
       : 0;
 
     // The events to come the member has a seat at (registered or checked in;

@@ -62,8 +62,14 @@ const Expenses = ({
         {e.note || t("expenseUntitled", { date: formatDate(e.date, lang) })}
       </span>
       <span className="inline-block rounded-full bg-gray-100 text-gray-700 text-xs px-2 py-1 mt-1">
-        {e.accountName || t("expenseDraft")}
+        {e.accountName || (e.status === "pending" ? t("expenseDraft") : t("expenseNoAccount"))}
       </span>
+      {/* Sent in from outside the submitter's accounts, or as general: agreed beforehand? */}
+      {e.outsideAccount && (
+        <span className="inline-block rounded-full bg-orange-100 text-orange-800 text-xs font-semibold px-2 py-1 mt-1 ml-1">
+          {t("expenseOutsideBadge")}
+        </span>
+      )}
       <InvoiceBadge expense={e} className="mt-1 ml-1" />
       <div className="flex justify-between gap-3 text-sm text-gray-500 mt-1">
         <span>{e.amount ? `${e.amount} kr` : t("expenseNoAmount")}</span>

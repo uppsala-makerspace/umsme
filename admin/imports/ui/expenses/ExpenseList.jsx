@@ -27,7 +27,16 @@ export const expenseColumns = [
     },
   },
   { field: 'memberName', headerName: 'Member', flex: 1, minWidth: 160, sortable: false },
-  { field: 'accountName', headerName: 'Account', flex: 1, minWidth: 140, sortable: false },
+  {
+    // A general one (submitted, no account) waits for one; one from outside the submitter's accounts is marked.
+    field: 'accountName', headerName: 'Account', flex: 1, minWidth: 160, sortable: false,
+    renderCell: ({ row }) => (
+      <>
+        {row.accountName || (row.status === 'pending' ? '' : <em>Unspecified (no account)</em>)}
+        {row.outsideAccount && <Chip size="small" color="warning" variant="outlined" label="Outside" sx={{ ml: 1 }} />}
+      </>
+    ),
+  },
   { field: 'place', headerName: 'Supplier / place', flex: 1, minWidth: 140 },
   { field: 'amount', headerName: 'Amount', type: 'number', width: 110, valueFormatter: (v) => (typeof v === 'number' ? kr(v) : '') },
   {

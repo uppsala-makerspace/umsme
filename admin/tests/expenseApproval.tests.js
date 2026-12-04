@@ -6,6 +6,9 @@ import {
   canReviewExpense,
   canViewExpense,
   canUnapproveExpense,
+  canRejectExpense,
+  canSetExpenseAccount,
+  isOutsideAccount,
 } from '/imports/common/lib/expenseApproval';
 
 // Three accounts: Alice approves A, Bob approves B, C has no approvers at all.
@@ -185,6 +188,42 @@ describe('expenseApproval', function () {
       assert.strictEqual(canUnapproveExpense(confirmed({ expenseAccountId: 'accC' }), reviewer), false);
       assert.strictEqual(canUnapproveExpense(confirmed({ expenseAccountId: undefined }), reviewer), false);
       assert.strictEqual(canUnapproveExpense(null, reviewer), false);
+    });
+  });
+
+  describe('general expenses and those outside the submitter\'s accounts', function () {
+    const general = submitted({ expenseAccountId: undefined, outsideAccount: true });
+    const board = { memberId: 'dave', accountIds: ['accA', 'accB', 'accC'], reviewerRole: true };
+    const alice = { memberId: 'alice', accountIds: ['accA', 'accB'] };
+
+    it('shows a general one to the reviewer roles only, never to its submitter', function () {
+      assert.strictEqual(canViewExpense(general, board), true);
+      assert.strictEqual(canViewExpense(general, alice), false);
+      assert.strictEqual(canViewExpense(general, { ...board, memberId: 'carol' }), false);
+    });
+
+    it('lets a reviewer role reject a general one, but not approve it before it has an account', function () {
+      assert.strictEqual(canReviewExpense(general, board), false);
+      assert.strictEqual(canRejectExpense(general, board), true);
+      assert.strictEqual(canRejectExpense(general, alice), false);
+      assert.strictEqual(canRejectExpense(submitted(), alice), true);
+      assert.strictEqual(canRejectExpense({ ...general, status: 'confirmed' }, board), false);
+    });
+
+    it('lets a reviewer role set the account of a submitted one, not their own', function () {
+      assert.strictEqual(canSetExpenseAccount(general, board), true);
+      assert.strictEqual(canSetExpenseAccount(submitted(), board), true);
+      assert.strictEqual(canSetExpenseAccount(general, alice), false);
+      assert.strictEqual(canSetExpenseAccount({ ...general, memberId: 'dave' }, board), false);
+      assert.strictEqual(canSetExpenseAccount({ ...general, status: 'pending' }, board), false);
+    });
+
+    it('marks one on an account not of the submitter\'s groups, or none, unless they may spend on every one', function () {
+      assert.strictEqual(isOutsideAccount('accA', ['accA']), false);
+      assert.strictEqual(isOutsideAccount('accB', ['accA']), true);
+      assert.strictEqual(isOutsideAccount(null, ['accA']), true);
+      assert.strictEqual(isOutsideAccount(null, [], true), false);
+      assert.strictEqual(isOutsideAccount('accB', [], true), false);
     });
   });
 });

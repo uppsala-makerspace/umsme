@@ -9,8 +9,8 @@ export default {
 };
 
 const accounts = [
-  { _id: "a1", name: "Material", explanation: "Förbrukningsmaterial" },
-  { _id: "a2", name: "Verktyg", explanation: "Verktyg och utrustning" },
+  { _id: "a1", name: "Material", explanation: "Förbrukningsmaterial", mine: true },
+  { _id: "a2", name: "Verktyg", explanation: "Verktyg och utrustning", mine: false },
 ];
 
 const baseActions = {

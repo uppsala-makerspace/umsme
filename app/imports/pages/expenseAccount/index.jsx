@@ -14,6 +14,8 @@ import AccountExpenses from "./AccountExpenses";
 export default () => {
   const { accountId } = useParams();
   const user = useTracker(() => Meteor.user());
+  // Opened straight from a link, the login is still under way: wait for it.
+  const loggingIn = useTracker(() => Meteor.loggingIn());
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -39,7 +41,7 @@ export default () => {
     fetchData();
   }, [user?._id, fetchData]);
 
-  if (!Meteor.userId()) {
+  if (!Meteor.userId() && !loggingIn) {
     return <Navigate to="/login" />;
   }
 

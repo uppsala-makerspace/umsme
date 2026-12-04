@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { PaperAirplaneIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
+import { PaperAirplaneIcon, InformationCircleIcon, ExclamationTriangleIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import MainContent from "../../../components/MainContent";
 import DateField from "../../../components/DateField";
 import Loader from "../../../components/Loader";
@@ -10,6 +10,7 @@ import Button from "../../../components/Button";
 import ReceiptCapture from "../components/ReceiptCapture";
 import ExpenseDocument from "../components/ExpenseDocument";
 import PlaceAutocomplete from "../components/PlaceAutocomplete";
+import AccountSelect, { GENERAL } from "../components/AccountSelect";
 import { isEditable, formatDate, toDateInputValue, statusLabelKey } from "../utils";
 import { isPdf } from "/imports/common/lib/expenseType";
 
@@ -18,6 +19,7 @@ const ExpenseDetail = ({
   error,
   expense,
   accounts,
+  mayUseAll,
   placeSuggestions,
   receiptUrl,
   onSave,
@@ -28,6 +30,7 @@ const ExpenseDetail = ({
   onApprove,
   onReject,
   onUnapprove,
+  onSetAccount,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
@@ -44,13 +47,17 @@ const ExpenseDetail = ({
   const [confirmingUnapprove, setConfirmingUnapprove] = useState(false);
   const [confirmingAbort, setConfirmingAbort] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  // A reviewer role setting the account of a submitted expense.
+  const [newAccountId, setNewAccountId] = useState("");
 
   useEffect(() => {
     if (expense) {
       setType(expense.type || "receipt");
       setDueDate(toDateInputValue(expense.dueDate));
       setAmount(expense.amount != null ? String(expense.amount) : "");
-      setExpenseAccountId(expense.expenseAccountId || "");
+      // A draft chosen as general keeps that choice (`general`).
+      setExpenseAccountId(expense.expenseAccountId || (expense.general ? GENERAL : ""));
+      setNewAccountId(expense.expenseAccountId || "");
       setPlace(expense.place || "");
       setDate(toDateInputValue(expense.date));
       setNote(expense.note || "");
@@ -80,14 +87,17 @@ const ExpenseDetail = ({
   // While editing, the type picked in the form; otherwise the saved one.
   const invoice = (editable ? type : expense.type) === "invoice";
   const pdf = isPdf(expense.mimeType);
+  // An account, or general (none), must be chosen.
   const canSubmit =
     !!amount && Number(amount) > 0 && !!expenseAccountId && (!invoice || !!dueDate);
+  const general = expenseAccountId === GENERAL;
 
   // The account currently in play: the picked one while editing, the saved one
   // otherwise. Its overview page is not group-scoped, so the id is enough.
   const shownAccount = accounts.find(
     (a) => a._id === (editable ? expenseAccountId : expense.expenseAccountId)
   );
+
   const accountPath = shownAccount ? `/expense-accounts/${shownAccount._id}` : null;
 
   const run = async (fn, ...args) => {
@@ -103,7 +113,8 @@ const ExpenseDetail = ({
     type,
     dueDate: invoice && dueDate ? new Date(dueDate) : null,
     amount: amount === "" ? null : Number(amount),
-    expenseAccountId: expenseAccountId || null,
+    expenseAccountId: expenseAccountId && !general ? expenseAccountId : null,
+    general,
     place,
     date: date ? new Date(date) : undefined,
     note,
@@ -186,27 +197,16 @@ const ExpenseDetail = ({
             />
           </label>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{t("expenseAccount")}</span>
-            <select
-              value={expenseAccountId}
-              onChange={(e) => setExpenseAccountId(e.target.value)}
-              className="border border-gray-300 rounded p-3"
-            >
-              <option value="">{t("expenseChooseAccount")}</option>
-              {accounts.map((a) => (
-                <option key={a._id} value={a._id}>{a.name}</option>
-              ))}
-            </select>
-            {expenseAccountId && (
-              <span className="text-xs text-gray-500">{shownAccount?.explanation}</span>
+          <AccountSelect accounts={accounts} mayUseAll={mayUseAll} value={expenseAccountId} onChange={setExpenseAccountId}>
+            {expenseAccountId && shownAccount && (
+              <span className="text-xs text-gray-500">{shownAccount.explanation}</span>
             )}
             {accountPath && (
               <Link to={accountPath} className="text-xs text-gray-600 hover:underline">
                 {t("expenseOpenAccount")} &rarr;
               </Link>
             )}
-          </label>
+          </AccountSelect>
 
           <label className="flex flex-col gap-1">
             <span className="text-sm font-medium">{t(invoice ? "expenseSupplier" : "expensePlace")}</span>
@@ -288,6 +288,13 @@ const ExpenseDetail = ({
               {expense.submitterName}
             </div>
           )}
+          {/* For the reviewers: sent in from outside the submitter's accounts, or as general. */}
+          {isReviewer && expense.outsideAccount && (
+            <div role="alert" className="flex items-start gap-2 p-3 bg-orange-50 border-2 border-orange-500 rounded-lg text-orange-900">
+              <ExclamationTriangleIcon className="w-6 h-6 flex-shrink-0 text-orange-600" />
+              <span className="font-semibold">{t("expenseOutsideReviewer")}</span>
+            </div>
+          )}
           <div><span className="font-semibold">{t("expenseAmount")}:</span> {expense.amount} kr</div>
           <div>
             <span className="font-semibold">{t("expenseAccount")}:</span>{" "}
@@ -296,7 +303,7 @@ const ExpenseDetail = ({
                 {expense.accountName} &rarr;
               </Link>
             ) : (
-              expense.accountName || "—"
+              expense.accountName || (expense.status === "pending" ? "—" : t("expenseNoAccount"))
             )}
           </div>
           {expense.place && (
@@ -359,22 +366,51 @@ const ExpenseDetail = ({
             </div>
           )}
 
+          {/* Admin, board and the treasurer set the account of a submitted
+              one: a general one, or one on the wrong account. */}
+          {expense.canSetAccount && (
+            <div className="flex flex-col gap-2 p-3 mt-2 border border-gray-300 rounded-lg">
+              <label htmlFor="setAccount" className="font-semibold">
+                {t(expense.expenseAccountId ? "expenseChangeAccount" : "expenseSetAccount")}
+              </label>
+              {/* Its own chevron, not the browser's, which sits close to the edge. */}
+              <div className="relative">
+                <select id="setAccount" value={newAccountId} onChange={(e) => setNewAccountId(e.target.value)}
+                  className="appearance-none w-full border border-gray-300 rounded p-3 pr-10 bg-white">
+                  <option value="">{t("expenseChooseAccount")}</option>
+                  {(expense.accountChoices || []).map((a) => (
+                    <option key={a._id} value={a._id}>{a.name}</option>
+                  ))}
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" aria-hidden="true" />
+              </div>
+              <p className="m-0 text-sm text-gray-600">{t("expenseSetAccountHint")}</p>
+              <Button type="button" disabled={actionLoading || !newAccountId || newAccountId === expense.expenseAccountId}
+                onClick={() => run(() => onSetAccount(newAccountId))}>
+                {t("expenseSaveAccount")}
+              </Button>
+            </div>
+          )}
+
           {/* Reviewing someone else's submitted expense. The owner never gets
-              here — reviewing your own is refused server-side too. */}
-          {expense.canApprove ? (
+              here — reviewing your own is refused server-side too. A general
+              one is only rejected, until it has an account. */}
+          {expense.canApprove || expense.canReject ? (
             <>
               <div className="flex items-start gap-2 p-3 mt-2 bg-blue-50 border border-blue-300 rounded-lg text-blue-800">
                 <InformationCircleIcon className="w-5 h-5 flex-shrink-0" />
-                <span>{t("expenseApproveHint")}</span>
+                <span>{t(expense.canApprove ? "expenseApproveHint" : "expenseGeneralHint")}</span>
               </div>
               <div className="flex gap-3">
-                <Button
-                  className="flex-1"
-                  disabled={actionLoading}
-                  onClick={() => run(onApprove)}
-                >
-                  {t("expenseApprove")}
-                </Button>
+                {expense.canApprove && (
+                  <Button
+                    className="flex-1"
+                    disabled={actionLoading}
+                    onClick={() => run(onApprove)}
+                  >
+                    {t("expenseApprove")}
+                  </Button>
+                )}
                 <Button
                   variant="danger"
                   className="flex-1"
@@ -507,6 +543,8 @@ ExpenseDetail.propTypes = {
   onApprove: PropTypes.func,
   onReject: PropTypes.func,
   onUnapprove: PropTypes.func,
+  onSetAccount: PropTypes.func,
+  mayUseAll: PropTypes.bool,
 };
 
 ExpenseDetail.defaultProps = {

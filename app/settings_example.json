@@ -35,9 +35,6 @@
     "mapIcons": {
       "localPath": "/srv/umsme/map-icons"
     },
-    "expenses": {
-      "allowList": ["treasurer@example.com", "board-member@example.com"]
-    },
     "receiptTokenSecret": "a-long-random-string",
     "managerEvents": {
       "channels": [

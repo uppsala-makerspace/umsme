@@ -45,7 +45,7 @@ const searchSelector = async (search) => {
   return { $and: parts };
 };
 
-const LIST_FIELDS = { memberId: 1, type: 1, date: 1, dueDate: 1, amount: 1, expenseAccountId: 1, place: 1, status: 1, reimbursedDate: 1, submittedAt: 1 };
+const LIST_FIELDS = { memberId: 1, type: 1, date: 1, dueDate: 1, amount: 1, expenseAccountId: 1, outsideAccount: 1, place: 1, status: 1, reimbursedDate: 1, submittedAt: 1 };
 
 /**
  * One page of a view, with the names.
@@ -78,7 +78,8 @@ export const reimbursedList = async (range) => {
 
 /**
  * What the expense's page shows besides the expense: who submitted it and
- * where to pay them, who rejected it, and the account with its object codes.
+ * where to pay them, who rejected it, the account with its object codes, and
+ * the accounts to choose among when setting it (`accountChoices`).
  */
 export const expensePayee = async (expenseId) => {
   const expense = await Expenses.findOneAsync(expenseId, { fields: { memberId: 1, expenseAccountId: 1, rejectedBy: 1 } });
@@ -98,6 +99,7 @@ export const expensePayee = async (expenseId) => {
     } : null,
     rejectedByName: rejectedBy?.name || expense.rejectedBy || null,
     accountName: account?.name || null,
+    accountChoices: (await ExpenseAccounts.find({}, { sort: { name: 1 }, fields: { name: 1 } }).fetchAsync()).map((a) => ({ _id: a._id, name: a.name })),
     accountDimensions: account?.dimensions ? Object.keys(account.dimensions).sort().map((nr) => `${nr}:${account.dimensions[nr]}`).join(', ') : '',
   };
 };

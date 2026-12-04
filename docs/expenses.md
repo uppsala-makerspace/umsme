@@ -41,9 +41,10 @@ of the member's bank account.
 
 Expense features in the member app are visible only to members for whom
 `expenseAccessAllowed` returns true (`app/server/methods/utils.js`): the
-member's email is on `settings.private.expenses.allowList`, the user has the
-`admin` or `board` role, **or** the member is an active member of a group that
-has at least one expense account (section 3). The flag is exposed to the client
+user has the `admin`, `board` or `treasurer` role, the member is an active member of a group that
+has at least one expense account (section 3), the member is an appointed
+approver, **or** the member has a paid membership: any member may send in an
+expense agreed beforehand (section 3, "Outside one's accounts"). The flag is exposed to the client
 as `expensesAllowed` in the member info payload and also gates the bank-details
 section of the profile (section 7).
 
@@ -83,10 +84,39 @@ account belongs to one or more **groups**, which decides who may spend on it:
 
 Helpers in `app/server/methods/utils.js` implement the access rules:
 `myActiveGroupIds`, `myGroupExpenseAccounts`, `seesAllExpenseAccounts`
-(allowlist/admin/board), and `expenseAccountsFor` — the last one is the single
-source for "which accounts may this member use" and is applied both by
-`expenses.getAccounts` (the picker) and when an expense's account is set or
-submitted.
+(admin/board/treasurer), and `expenseAccountsFor` — the last one is the single
+source for "which accounts are this member's own" (`mine` in
+`expenses.getAccounts`, the picker's "Your accounts").
+
+**Outside one's accounts, and general expenses.** Members who are in no group
+with an account sometimes make an expense agreed beforehand with someone. The
+account is chosen first, when the expense is started (receipt and invoice are
+greyed out until then), and can be changed on the draft, in three: **my
+accounts** (the default: those of the groups one is an active member of —
+for admin, board and the treasurer too, as when approving), **other accounts**, or
+**unspecified**, a general one without an account (kept on the draft as
+`general`). With no accounts of one's own, mine says so instead of a list.
+Turning to other accounts or unspecified shows a big warning right below the
+choice at once: the expense is rejected unless agreed beforehand, and the note
+should say with whom; not for admin, board and the treasurer, who may use
+every account (`mayUseAll` from `expenses.getAccounts`, `seesAllExpenseAccounts`)
+and whose expenses are never marked outsideAccount. When submitted, `outsideAccount` is set if the
+account is not among the member's own, or there is none
+(`isOutsideAccount` in `common/lib/expenseApproval.js`; never for those who
+see every account). The flag stays when the account is set later, and is
+worked out anew when resubmitted. Reviewers see it plainly: a warning on the
+expense in the app and in admin, a badge in the app's Approve list, a chip in
+admin's lists.
+
+A general expense (submitted, no account) waits for the reviewer roles
+(admin, board, treasurer): it is counted for them and listed under their
+expenses to approve. They **set its account** (`expenses.setAccount` in both
+apps, `setExpenseAccount` in `common/server/expenses/expenses.js`, recorded in
+the audit log), and it goes on to that account's approvers; they may also
+change a wrongly chosen account of any submitted expense. A general expense
+can be rejected but not approved or confirmed until it has an account
+(`canRejectExpense`, `canSetExpenseAccount`; admin's confirm refuses with
+`missing-account`).
 
 In the app the account's approvers, and holders of the admin, board and
 treasurer roles, approve and reject (`canReviewExpense`); in admin
@@ -209,7 +239,8 @@ with `rejected` as a side exit and three backward transitions (undoing a confirm
 | --- | --- | --- | --- |
 | create → `pending` | member (app) | `expenses.create` | photo uploaded to Drive first |
 | edit while `pending`/`rejected` | member (app) | `expenses.update`, `expenses.replacePhoto` | amount, account, place, date, note |
-| `pending`/`rejected` → `submitted` | member (app) | `expenses.submit` | requires amount > 0 and an expense account; clears any old rejection reason |
+| `pending`/`rejected` → `submitted` | member (app) | `expenses.submit` | requires amount > 0 and an expense account, or `general`; sets or clears `outsideAccount`; clears any old rejection reason |
+| account set while `submitted` | admin/board/treasurer (app and admin) | `expenses.setAccount` | a general one, or a wrongly chosen account; not your own; goes on to the account's approvers |
 | `submitted` → `pending` | member (app) | `expenses.retract` | pull back for editing |
 | `pending`/`rejected` → deleted | member (app) | `expenses.abort` | deletes the expense and trashes the Drive file |
 | `submitted` → `confirmed` | admin/board/treasurer (admin) | `expenses.confirm` | not your own, but the treasurer their own invoice; sets `confirmedAt/By` |
@@ -301,7 +332,8 @@ profile save never clobbers them).
 | Field | Meaning |
 | --- | --- |
 | `memberId`, `amount`, `date`, `place`, `note` | what/who/when |
-| `expenseAccountId` | chosen expense-account category |
+| `expenseAccountId` | chosen expense-account category; none on a submitted general one |
+| `outsideAccount` | set when submitted from outside the submitter's own accounts, or as general |
 | `driveFileId`, `mimeType` | the receipt in Google Drive |
 | `status` | `pending` / `submitted` / `confirmed` / `rejected` / `reimbursed` |
 | `submittedAt`, `confirmedAt/By`, `rejectedAt/By`, `rejectionReason`, `reimbursedAt/By` | audit trail |
@@ -328,4 +360,4 @@ account still references it.
 - [accounting.md](accounting.md) -- how reimbursed expenses become SIE verifications
 - [auth-and-roles.md](auth-and-roles.md) -- roles and the user/member link
 - [messaging-notifications.md](messaging-notifications.md) -- manager events / Slack
-- [configuration.md](configuration.md) -- settings including `private.expenses.allowList`, `private.googleDrive`, `private.receiptTokenSecret`
+- [configuration.md](configuration.md) -- settings including `private.googleDrive`, `private.receiptTokenSecret`

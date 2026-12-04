@@ -1,4 +1,5 @@
 import { Meteor } from "meteor/meteor";
+import { check } from "meteor/check";
 import { Expenses } from "/imports/common/collections/expenses";
 import { ExpenseAccounts } from "/imports/common/collections/expenseAccounts";
 import { ExpenseBudgets } from "/imports/common/collections/expenseBudgets";
@@ -16,8 +17,14 @@ import {
   reviewAccountIdsFor,
   visibleExpenseAccountsFor,
   canViewExpenseAccount,
+  seesAllExpenseAccounts,
+  myGroupExpenseAccounts,
+  hasReviewerRole,
 } from "./utils";
-import { canReviewExpense, canViewExpense, canUnapproveExpense } from "/imports/common/lib/expenseApproval";
+import {
+  canReviewExpense, canViewExpense, canUnapproveExpense, canRejectExpense, canSetExpenseAccount, isOutsideAccount,
+} from "/imports/common/lib/expenseApproval";
+import { setExpenseAccount } from "/imports/common/server/expenses/expenses";
 import { sortRevisions } from "/imports/common/lib/expenseBudget";
 import { EXPENSE_TYPES, DOCUMENT_MIME, isInvoice } from "/imports/common/lib/expenseType";
 
@@ -42,15 +49,29 @@ const requireMember = async () => {
   return member;
 };
 
-// The account must be one the member is allowed to spend on (their groups'
-// accounts, or any account for admin/board/allowlisted members).
-const requireAllowedAccount = async (expenseAccountId, member) => {
+// The account must exist. Any member may choose any account (or none, as a
+// general one); one outside their groups' accounts is marked as such when
+// submitted (outsideAccount), for the reviewers to check it was agreed.
+const requireAllowedAccount = async (expenseAccountId) => {
   if (!expenseAccountId) return;
-  const allowed = await expenseAccountsFor(member);
-  if (!allowed.some((a) => a._id === expenseAccountId)) {
-    throw new Meteor.Error("not-authorized", "That expense account is not available to you");
+  if (!(await ExpenseAccounts.findOneAsync(expenseAccountId, { fields: { _id: 1 } }))) {
+    throw new Meteor.Error("not-found", "Expense account not found");
   }
 };
+
+/** Whether an expense on this account (none: general) comes from outside the member's accounts. */
+const outsideFor = async (member, accountId) => isOutsideAccount(
+  accountId,
+  (await expenseAccountsFor(member)).map((a) => a._id),
+  await seesAllExpenseAccounts(),
+);
+
+/** The reviewer this member is, for the rules in expenseApproval.js. */
+const reviewerOf = async (member) => ({
+  memberId: member._id,
+  accountIds: await approvableAccountIdsFor(member),
+  reviewerRole: await hasReviewerRole(),
+});
 
 const requireOwnExpense = async (expenseId, member) => {
   const expense = await Expenses.findOneAsync(expenseId);
@@ -65,11 +86,10 @@ const requireOwnExpense = async (expenseId, member) => {
  * Load an expense the member is allowed to review, enforcing the approval rules
  * (submitted, not their own, on an account they approve for).
  */
-const requireReviewableExpense = async (expenseId, member) => {
+const requireReviewableExpense = async (expenseId, member, may = canReviewExpense) => {
   const expense = await Expenses.findOneAsync(expenseId);
   if (!expense) throw new Meteor.Error("not-found", "Expense not found");
-  const accountIds = await approvableAccountIdsFor(member);
-  if (!canReviewExpense(expense, { memberId: member._id, accountIds })) {
+  if (!may(expense, await reviewerOf(member))) {
     if (expense.memberId === member._id) {
       throw new Meteor.Error("self-review", "You cannot review your own expense");
     }
@@ -119,12 +139,13 @@ Meteor.methods({
    * Create a draft (pending) expense from an uploaded receipt photo.
    * Uploads the image first so the schema-required driveFileId is present.
    * `expenseAccountId` preselects the account (used when starting from a
-   * group's account page); it must be one the member may spend on.
+   * group's account page); any account, see requireAllowedAccount.
    */
-  "expenses.create": async (imageBase64, mimeType, expenseAccountId, type = "receipt") => {
+  "expenses.create": async (imageBase64, mimeType, expenseAccountId, type = "receipt", { general = false } = {}) => {
+    check(general, Boolean);
     const member = await requireMember();
     checkType(type);
-    await requireAllowedAccount(expenseAccountId, member);
+    await requireAllowedAccount(expenseAccountId);
     const buffer = decodeDocument(imageBase64, mimeType);
     const now = new Date();
     const driveFileId = await uploadImage({
@@ -141,7 +162,7 @@ Meteor.methods({
       status: "pending",
       date: now,
       createdAt: now,
-      ...(expenseAccountId ? { expenseAccountId } : {}),
+      ...(expenseAccountId ? { expenseAccountId } : general ? { general: true } : {}),
     });
   },
 
@@ -150,7 +171,7 @@ Meteor.methods({
    */
   "expenses.update": async (
     expenseId,
-    { type, amount, expenseAccountId, place, date, dueDate, note } = {}
+    { type, amount, expenseAccountId, general, place, date, dueDate, note } = {}
   ) => {
     const member = await requireMember();
     const expense = await requireOwnExpense(expenseId, member);
@@ -180,10 +201,13 @@ Meteor.methods({
     if (expenseAccountId !== undefined) {
       if (!expenseAccountId) {
         $unset.expenseAccountId = "";
+        // None chosen, or general: the choice is kept on the draft.
+        if (general) $set.general = true; else $unset.general = "";
       } else {
+        $unset.general = "";
         const account = await ExpenseAccounts.findOneAsync(expenseAccountId);
         if (!account) throw new Meteor.Error("not-found", "Expense account not found");
-        await requireAllowedAccount(expenseAccountId, member);
+        await requireAllowedAccount(expenseAccountId);
         $set.expenseAccountId = expenseAccountId;
       }
     }
@@ -232,9 +256,12 @@ Meteor.methods({
   },
 
   /**
-   * Submit (or resubmit) an expense for review. Requires amount + account.
+   * Submit (or resubmit) an expense for review. Requires an amount, and an
+   * account or `general` (sent in without knowing the account: admin, board
+   * or the treasurer set it). Marks one outside the member's accounts.
    */
-  "expenses.submit": async (expenseId) => {
+  "expenses.submit": async (expenseId, { general = false } = {}) => {
+    check(general, Boolean);
     const member = await requireMember();
     const expense = await requireOwnExpense(expenseId, member);
     if (expense.status !== "pending" && expense.status !== "rejected") {
@@ -243,27 +270,30 @@ Meteor.methods({
     if (!(expense.amount > 0)) {
       throw new Meteor.Error("missing-amount", "Enter an amount before submitting");
     }
-    if (!expense.expenseAccountId) {
+    const asGeneral = general || !!expense.general;
+    if (!expense.expenseAccountId && !asGeneral) {
       throw new Meteor.Error("missing-account", "Choose an expense account before submitting");
     }
     if (isInvoice(expense) && !expense.dueDate) {
       throw new Meteor.Error("missing-due-date", "Enter the invoice's due date before submitting");
     }
-    // Group membership can change between drafting and submitting.
-    await requireAllowedAccount(expense.expenseAccountId, member);
+    await requireAllowedAccount(expense.expenseAccountId);
+    // Whether it comes from outside the member's accounts, as their groups are now.
+    const outside = await outsideFor(member, expense.expenseAccountId || null);
     await Expenses.updateAsync(expenseId, {
-      $set: { status: "submitted", submittedAt: new Date() },
-      $unset: { rejectionReason: "" },
+      $set: { status: "submitted", submittedAt: new Date(), ...(outside ? { outsideAccount: true } : {}) },
+      $unset: { rejectionReason: "", ...(outside ? {} : { outsideAccount: "" }) },
     });
 
-    const account = await ExpenseAccounts.findOneAsync(expense.expenseAccountId);
+    const account = expense.expenseAccountId ? await ExpenseAccounts.findOneAsync(expense.expenseAccountId) : null;
     const url = adminLink(`expense/${expenseId}`);
     const link = url ? `\n<${url}|Open in admin>` : "";
     const note = expense.note ? `\n${blockquote(expense.note)}` : "";
     const due = isInvoice(expense) ? `, due ${expense.dueDate.toISOString().slice(0, 10)}` : "";
     await publishManagerEvent(ManagerEventType.EXPENSE_SUBMITTED, {
       subject: isInvoice(expense) ? "Invoice submitted" : "Expense submitted",
-      body: `*${member.name}* submitted an ${kindWord(expense)} of ${expense.amount} kr — \`${account?.name || "?"}\`${due}.${note}${link}`,
+      body: `*${member.name}* submitted an ${kindWord(expense)} of ${expense.amount} kr — \`${account?.name || "general, no account"}\`${due}`
+        + `${outside ? " (outside the submitter's accounts: agreed beforehand?)" : ""}.${note}${link}`,
     });
     return true;
   },
@@ -336,11 +366,11 @@ Meteor.methods({
     const found = await Expenses.findOneAsync(expenseId);
     if (!found) throw new Meteor.Error("not-found", "Expense not found");
     const isOwn = found.memberId === member._id;
-    const reviewer = isOwn
-      ? null
-      : { memberId: member._id, accountIds: await approvableAccountIdsFor(member) };
+    const reviewer = isOwn ? null : await reviewerOf(member);
     const canApprove = !isOwn && canReviewExpense(found, reviewer);
     const canUnapprove = !isOwn && canUnapproveExpense(found, reviewer);
+    const canReject = !isOwn && canRejectExpense(found, reviewer);
+    const canSetAccount = !isOwn && canSetExpenseAccount(found, reviewer);
     if (!isOwn && !canViewExpense(found, reviewer)) {
       throw new Meteor.Error("not-authorized", "Not your expense");
     }
@@ -372,6 +402,12 @@ Meteor.methods({
       isOwn,
       canApprove,
       canUnapprove,
+      canReject,
+      canSetAccount,
+      // For one who may set its account: every account.
+      accountChoices: canSetAccount
+        ? (await ExpenseAccounts.find({}, { sort: { name: 1 }, fields: { name: 1 } }).fetchAsync()).map((a) => ({ _id: a._id, name: a.name }))
+        : [],
       submitterName: submitter?.name || null,
     };
   },
@@ -384,26 +420,30 @@ Meteor.methods({
    */
   "expenses.getToApprove": async () => {
     const member = await requireMember();
-    const { approvable: accountIds, assigned } = await reviewAccountIdsFor(member);
+    const { approvable: accountIds, assigned, reviewerRole } = await reviewAccountIdsFor(member);
     // No reviewable accounts at all: not an approver, so the tab stays hidden.
     if (accountIds.length === 0) {
       return { isApprover: false, pending: [], otherPending: [], recentlyReviewed: [] };
     }
 
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // With a reviewer role, the general ones too (no account), waiting for one.
+    const onAccounts = { expenseAccountId: { $in: accountIds } };
     const submitted = await Expenses.find(
       {
         status: "submitted",
-        expenseAccountId: { $in: accountIds },
         memberId: { $ne: member._id },
+        ...(reviewerRole ? { $or: [onAccounts, { expenseAccountId: { $exists: false } }] } : onAccounts),
       },
       { sort: { submittedAt: 1 } }
     ).fetchAsync();
-    // Those that are the member's to review (assignedAccountIds) wait for
-    // them and are counted; the rest a reviewer role only lets them review.
+    // Those that are the member's to review (assignedAccountIds), and the
+    // general ones, wait for them and are counted; the rest a reviewer role
+    // only lets them review.
     const mine = new Set(assigned);
-    const pending = submitted.filter((e) => mine.has(e.expenseAccountId));
-    const otherPending = submitted.filter((e) => !mine.has(e.expenseAccountId));
+    const waiting = (e) => !e.expenseAccountId || mine.has(e.expenseAccountId);
+    const pending = submitted.filter(waiting);
+    const otherPending = submitted.filter((e) => !waiting(e));
     const recentlyReviewed = await Expenses.find(
       {
         expenseAccountId: { $in: accountIds },
@@ -437,6 +477,7 @@ Meteor.methods({
       submittedAt: e.submittedAt,
       accountName: accountById[e.expenseAccountId]?.name || null,
       submitterName: nameById[e.memberId] || null,
+      outsideAccount: !!e.outsideAccount,
     });
     return {
       isApprover: true,
@@ -507,7 +548,8 @@ Meteor.methods({
    */
   "expenses.reject": async (expenseId, reason) => {
     const member = await requireMember();
-    const expense = await requireReviewableExpense(expenseId, member);
+    // A general one (no account) too, by a reviewer role.
+    const expense = await requireReviewableExpense(expenseId, member, canRejectExpense);
     const trimmedReason = String(reason || "").trim();
     if (!trimmedReason) {
       throw new Meteor.Error("missing-reason", "A reason is required when rejecting");
@@ -529,17 +571,41 @@ Meteor.methods({
   },
 
   /**
-   * Expense accounts for the submission picker: the accounts of the member's
-   * groups (admin/board and allowlisted members see all).
+   * Expense accounts for the submission picker: every account, `mine` for
+   * those the member has through the groups they are an active member of —
+   * for those roles too, as when approving (assignedAccountIds) — and
+   * whether they may use every account (`mayUseAll`: admin, board, the
+   * treasurer), for whom
+   * another account or none is no warning and not marked outsideAccount.
+   *
+   * @returns {Promise<{ accounts: Array<{ _id, name, explanation, mine }>, mayUseAll: boolean }>}
    */
   "expenses.getAccounts": async () => {
     const member = await requireMember();
-    const accounts = await expenseAccountsFor(member);
-    return accounts.map((a) => ({
-      _id: a._id,
-      name: a.name,
-      explanation: a.explanation,
-    }));
+    const mine = new Set((await myGroupExpenseAccounts(member)).map((a) => a._id));
+    const accounts = await ExpenseAccounts.find({}, { sort: { name: 1 } }).fetchAsync();
+    return {
+      accounts: accounts.map((a) => ({ _id: a._id, name: a.name, explanation: a.explanation, mine: mine.has(a._id) })),
+      mayUseAll: await seesAllExpenseAccounts(),
+    };
+  },
+
+  /**
+   * Set or change the account of a submitted expense (admin, board or the
+   * treasurer, never their own): a general one, or one on the wrong account.
+   * It goes on to that account's approvers.
+   */
+  "expenses.setAccount": async (expenseId, accountId) => {
+    check(expenseId, String);
+    check(accountId, String);
+    const member = await requireMember();
+    const expense = await Expenses.findOneAsync(expenseId);
+    if (!expense) throw new Meteor.Error("not-found", "Expense not found");
+    if (!canSetExpenseAccount(expense, await reviewerOf(member))) {
+      throw new Meteor.Error("not-authorized", "You may not set this expense's account");
+    }
+    await setExpenseAccount(expenseId, accountId, { userId: Meteor.userId(), memberId: member._id, byName: member.name });
+    return true;
   },
 
   /**

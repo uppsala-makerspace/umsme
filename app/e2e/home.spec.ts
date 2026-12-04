@@ -5,26 +5,28 @@ import en from '../imports/i18n/en.json';
 // The home page's cards: the counts on them. Read-only.
 test.describe('Home', () => {
   test('the Expenses card says, in red, how many expenses wait for my approval, and opens them', async ({ page }) => {
-    // The group leader approves on the ceramics account, where two expenses are submitted (scenarios/e2e.js).
+    // The group leader approves on the ceramics account, where three expenses
+    // are submitted, one from outside its group (scenarios/e2e.js).
     await openAs(page, 'groupLeader', '/');
     // The badge comes first in the card.
-    const card = page.getByRole('link', { name: `2 ${en.expenses}`, exact: true });
+    const card = page.getByRole('link', { name: `3 ${en.expenses}`, exact: true });
     await expect(card).toBeVisible();
     await card.click();
     await expect(page).toHaveURL(/\/expenses\?tab=approve$/);
     await expect(page.getByRole('heading', { name: en.expensesToApprove })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2);
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
   });
 
   test('the board counts only what is theirs to approve, and sees the others below', async ({ page }) => {
     // The board may approve every expense, but only the one on the account
-    // naming no approvers is theirs; the ceramics ones have their approvers.
+    // naming no approvers, and the general one without an account (which a
+    // test puts on that account), are theirs; the ceramics ones have their approvers.
     await openAs(page, 'board', '/');
-    const card = page.getByRole('link', { name: `1 ${en.expenses}`, exact: true });
+    const card = page.getByRole('link', { name: `2 ${en.expenses}`, exact: true });
     await expect(card).toBeVisible();
     await card.click();
     const mine = page.locator('section', { has: page.getByRole('heading', { name: en.expensesToApprove }) });
-    await expect(mine.getByRole('listitem')).toHaveCount(1);
+    await expect(mine.getByRole('listitem')).toHaveCount(2);
     await expect(mine.getByText('Obevakat utlägg')).toBeVisible();
     const others = page.locator('section', { has: page.getByRole('heading', { name: en.expensesOtherToApprove }) });
     await expect(others.getByText('Keramik').first()).toBeVisible();

@@ -34,6 +34,21 @@ test.describe('Expenses', () => {
     await expect(rows(page).filter({ hasText: 'E2E draft' })).toHaveCount(0);
   });
 
+  test('a general one, from outside, is confirmed only once it has an account', async ({ page }) => {
+    await openAs(page, 'admin', '/expenses/confirm');
+    const row = rows(page).filter({ hasText: 'E2E general' });
+    await expect(row).toContainText('Unspecified (no account)');
+    await expect(row).toContainText('Outside');
+    await openExpense(page, 'board', 'E2E general');
+    await expect(page.getByRole('alert').filter({ hasText: 'Not a sender approved beforehand' })).toBeVisible();
+    const confirm = page.getByRole('button', { name: 'Confirm', exact: true });
+    await expect(confirm).toBeDisabled();
+    await page.getByRole('combobox', { name: 'Set account' }).selectOption({ label: 'E2E obevakat' });
+    await page.getByRole('button', { name: 'Save account' }).click();
+    await expect(page.getByText('E2E obevakat').first()).toBeVisible();
+    await expect(confirm).toBeEnabled();
+  });
+
   test('the treasurer sees them', async ({ page }) => {
     await openAs(page, 'treasurer', '/expenses');
     await expect(rows(page).filter({ hasText: 'E2E draft' })).toBeVisible();
