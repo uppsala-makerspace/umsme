@@ -9,6 +9,7 @@ import { memberStatus } from '/imports/common/lib/utils';
 import { findMemberForUser, findForUser, expenseAccessAllowed, reviewAccountIdsFor, requestsToApprove } from "/server/methods/utils";
 import { Expenses } from "/imports/common/collections/expenses";
 import Invites from "/imports/common/collections/Invites";
+import { invitationFor, formerFamilyMembers as formerFamilyMembersOf } from "/imports/common/server/members/family";
 import { Accounts } from "meteor/accounts-base";
 import { touchLastSeen } from "/imports/common/server/users/lastSeen";
 import { Events } from "/imports/common/collections/events";
@@ -55,7 +56,10 @@ Meteor.methods({
     const info = await findForUser();
 
     if (!info.member) {
-      return info;
+      // A login with no member yet may have been added to a family by name:
+      // its invitation, to say yes to (becoming that member) or no.
+      const invite = info.user ? await invitationFor(await Meteor.userAsync(), null) : null;
+      return { ...info, invite };
     }
 
     const member = info.member;
@@ -77,18 +81,21 @@ Meteor.methods({
 
     let familyMembers;
     let familyInvites;
+    let formerFamilyMembers;
     if (member.family) {
-      familyMembers = await Members.find({
-        infamily: paying._id, // non-paying members of the family
-      }).fetchAsync();
-      familyInvites = await Invites.find({
-        infamily: paying._id, // non-paying members of the family
-      }).fetchAsync();
+      // The family's members, each with the invitation for it if one waits
+      // (`invitedEmail`), and the invitations to someone with a member of their own.
+      const invites = await Invites.find({ infamily: paying._id }).fetchAsync();
+      const invitedFor = new Map(invites.filter((i) => i.memberId).map((i) => [i.memberId, i.email]));
+      familyMembers = (await Members.find(
+        { infamily: paying._id },
+        { fields: { name: 1, email: 1, birthyear: 1 }, sort: { name: 1 } },
+      ).fetchAsync()).map((m) => ({ ...m, invitedEmail: invitedFor.get(m._id) || null }));
+      familyInvites = invites.filter((i) => !i.memberId).map((i) => ({ _id: i._id, email: i.email }));
+      // Those added by name and taken out again, kept for their history: to find, and put back.
+      if (!member.infamily) formerFamilyMembers = await formerFamilyMembersOf(paying._id);
     }
-    let invite;
-    if (!member.infamily) {
-      invite = await Invites.findOneAsync({email: member.email});
-    }
+    const invite = await invitationFor(await Meteor.userAsync(), member);
     const liabilityDate = member.liabilityDate ?? null;
 
     // Check if member's liability approval is outdated
@@ -145,6 +152,6 @@ Meteor.methods({
       ? await Events.find({ _id: { $in: seatEventIds }, end: { $gte: new Date() }, status: { $ne: "cancelled" } }).countAsync()
       : 0;
 
-    return Object.assign(info, {memberships, status, familyMembers, familyInvites, invite, paying, liabilityDate, liabilityOutdated, swishAllowed, expensesAllowed, groupCounts, activityCount, expensesToApprove, upcomingRegistrations});
+    return Object.assign(info, {memberships, status, familyMembers, familyInvites, formerFamilyMembers, invite, paying, liabilityDate, liabilityOutdated, swishAllowed, expensesAllowed, groupCounts, activityCount, expensesToApprove, upcomingRegistrations});
   },
 });

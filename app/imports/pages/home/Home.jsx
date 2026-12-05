@@ -97,6 +97,28 @@ export default ({ loading, memberName, memberStatus, verified, invite, onAcceptI
     </MainContent>;
   }
 
+  // A pending family invitation, before the profile: one added to a family by
+  // name (invite.memberName) becomes that member by saying yes.
+  if (invite) {
+    return <MainContent>
+      <Logo />
+      <h3 className="text-center">{t("welcome")}{name ? ` ${name}` : ""}!</h3>
+      <p className="flex flex-col items-center text-center mt-5 mb-4">
+        {invite.memberName
+          ? t("familyAddedText", { payer: invite.payerName || "", name: invite.memberName })
+          : t("familyInviteFrom", { payer: invite.payerName || "" })}
+      </p>
+      <div className="flex flex-col gap-3">
+        <Button fullWidth onClick={onAcceptInvite}>
+          {t(invite.memberName ? "familyAddedYes" : "acceptInvite")}
+        </Button>
+        <Button variant="secondary" fullWidth onClick={onDeclineInvite}>
+          {t(invite.memberName ? "familyAddedNo" : "declineInvite")}
+        </Button>
+      </div>
+    </MainContent>;
+  }
+
   if (memberName === '') {
     return <MainContent>
       <Logo />
@@ -109,21 +131,6 @@ export default ({ loading, memberName, memberStatus, verified, invite, onAcceptI
     </MainContent>;
   }
 
-  if (invite) {
-    return <MainContent>
-      <Logo />
-      <h3 className="text-center">{t("welcome")} {name}!</h3>
-      <p className="flex flex-col items-center text-center mt-5 mb-4">{t("familyInviteText")}</p>
-      <div className="flex flex-col gap-3">
-        <Button fullWidth onClick={onAcceptInvite}>
-          {t("acceptInvite")}
-        </Button>
-        <Button variant="secondary" fullWidth onClick={onDeclineInvite}>
-          {t("declineInvite")}
-        </Button>
-      </div>
-    </MainContent>;
-  }
 
   if (activeMembership) {
     const liabilityNeedsAttention = !liabilityDate || liabilityOutdated;

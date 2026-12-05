@@ -489,6 +489,17 @@ export const buildE2e = async ({ people, now }) => {
   await Invites.insertAsync({ email: 'e2e-cancel-invite@example.org', infamily: payer._id });
   const invited = await ownMember('912', 'E2E invited member');
   await Invites.insertAsync({ email: invited.email, infamily: payer._id });
+  // Family members added by name, without an email, in Pia's family: Lilla
+  // Familj, whom a test invites, and Stora Barnet, invited to family-joiner,
+  // who has logged in but has no member yet and becomes Stora Barnet by
+  // saying yes. Pia has room for the one a test adds.
+  const child = async (mid, name, age, payerMember) => joinFamily(
+    await makeMember({ mid, name, birthyear: now.getFullYear() - age, addedBy: { payerId: payerMember._id, at: days(-30) } }),
+    await Members.findOneAsync(payerMember._id),
+  );
+  await child('920', 'Lilla Familj', 9, members.familyParent);
+  const bigChild = await child('921', 'Stora Barnet', 15, members.familyParent);
+  await Invites.insertAsync({ email: 'family-joiner@example.org', infamily: members.familyParent._id, memberId: bigChild._id });
   // Two members for the admin console to merge, one into the other.
   await ownMember('915', 'E2E merge source');
   await ownMember('916', 'E2E merge destination', null);

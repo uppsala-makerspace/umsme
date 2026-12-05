@@ -38,18 +38,23 @@ export default () => {
   const excluded = !!memberInfo?.member?.excluded;
   usePushSetup(hasMember && !excluded);
 
+  // Saying yes to being a member added by name: the profile then shows what
+  // the family filled in, to complete.
   const handleAcceptInvite = async () => {
+    const becomesMember = !!memberInfo?.invite?.memberName && !memberInfo?.member;
     try {
-      await Meteor.callAsync("acceptFamilyMemberInvite");
-      refetch();
+      await Meteor.callAsync("family.acceptInvite");
+      await refetch();
+      if (becomesMember) navigate("/profile");
     } catch (error) {
       console.error("Error accepting invite:", error);
+      alert(error.reason || error.message);
     }
   };
 
   const handleDeclineInvite = async () => {
     try {
-      await Meteor.callAsync("rejectFamilyMemberInvite");
+      await Meteor.callAsync("family.declineInvite");
       refetch();
     } catch (error) {
       console.error("Error declining invite:", error);

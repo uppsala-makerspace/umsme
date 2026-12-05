@@ -6,6 +6,7 @@ import { initiatedPayments } from '/imports/common/collections/initiatedPayments
 import { Messages } from '/imports/common/collections/messages';
 import { Comments } from '/imports/common/collections/comments';
 import Invites from '/imports/common/collections/Invites';
+import { FAMILY_MAX_DEPENDENTS } from '/imports/common/lib/familyRules';
 import { Attestations } from '/imports/common/collections/attestations';
 import { Certificates } from '/imports/common/collections/certificates';
 import { TestAttempts } from '/imports/common/collections/testAttempts';
@@ -47,7 +48,7 @@ import { syncLinkedRoleById } from '/imports/common/server/linkedRoleSync';
  * half-way can be run again and moves whatever is left.
  */
 
-const MAX_FAMILY_DEPENDENTS = 4;
+const MAX_FAMILY_DEPENDENTS = FAMILY_MAX_DEPENDENTS;
 
 // Plain single-valued references: { collection, field, label }.
 const FIELD_MOVES = [
@@ -57,7 +58,9 @@ const FIELD_MOVES = [
   { collection: Messages, field: 'member', label: 'Messages' },
   { collection: Comments, field: 'about', label: 'Comments' },
   { collection: Members, field: 'infamily', label: 'Family members' },
+  { collection: Members, field: 'addedBy.payerId', label: 'Members added by name to the family' },
   { collection: Invites, field: 'infamily', label: 'Family invites' },
+  { collection: Invites, field: 'memberId', label: 'Family invites for the member' },
   { collection: Attestations, field: 'certifierId', label: 'Attestations given as certifier' },
   { collection: TestAttempts, field: 'memberId', label: 'Test attempts' },
   { collection: Expenses, field: 'memberId', label: 'Expenses' },
@@ -87,6 +90,27 @@ const PAIRED_MOVES = [
   { collection: EventRegistrations, key: 'eventId', label: 'Event registrations' },
   { collection: ActivityInterests, key: 'activityId', label: 'Activity interests' },
 ];
+
+/**
+ * What refers to a member, by kind, with how many (none listed when none):
+ * everything a merge would move. For removing a member only when nothing
+ * would be left pointing at them, as a family member added by name who never
+ * logged in (common/server/members/family.js). Kinds in `ignore` (labels) are
+ * left out.
+ *
+ * @returns {Promise<Array<{ label: string, count: number }>>}
+ */
+export const memberReferences = async (memberId, { ignore = [] } = {}) => {
+  const found = [];
+  const add = (label, count) => { if (count > 0 && !ignore.includes(label)) found.push({ label, count }); };
+  for (const { collection, field, label } of [...FIELD_MOVES, ...ARRAY_MOVES]) {
+    add(label, await collection.find({ [field]: memberId }).countAsync());
+  }
+  for (const { collection, label } of PAIRED_MOVES) add(label, await collection.find({ memberId }).countAsync());
+  add('Attestations', await Attestations.find({ memberId }).countAsync());
+  add('Group memberships', await GroupMemberships.find({ memberId }).countAsync());
+  return found;
+};
 
 // The better of two registrations to the same event: a seat before the
 // queue, the queue before one that is over or withdrawn.

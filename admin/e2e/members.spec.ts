@@ -124,6 +124,20 @@ test.describe('Family', () => {
     await expect(page.getByRole('heading', { name: /pending invites/i })).toBeVisible();
   });
 
+  test('a member added by name has no email, and says from which family it comes', async ({ page }) => {
+    // Lilla Familj, added by name to Pia Förälder's family (scenarios/e2e.js),
+    // found by name: there is no email to search for.
+    await openAs(page, 'admin', '/members');
+    await search(page, 'Lilla Familj');
+    await expect(rows(page)).toHaveCount(1);
+    await rows(page).getByText('Lilla Familj').click();
+    await expect(page).toHaveURL(/\/member\//);
+    await openTab(page, /^family members/i);
+    await expect(page.getByText(/Added by name to the family of/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Pia Förälder' }).first()).toBeVisible();
+    await expect(page.getByText(/has never logged in/)).toBeVisible();
+  });
+
   test('adds an existing member to the family', async ({ page }) => {
     await openMember(page, '909');
     await openTab(page, /^family members/i);

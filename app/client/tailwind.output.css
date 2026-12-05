@@ -767,10 +767,6 @@ video {
   margin-bottom: 0.5rem;
 }
 
-.\!mb-0 {
-  margin-bottom: 0px !important;
-}
-
 .-mb-6 {
   margin-bottom: -1.5rem;
 }
@@ -1347,10 +1343,6 @@ video {
 
 .justify-between {
   justify-content: space-between;
-}
-
-.justify-stretch {
-  justify-content: stretch;
 }
 
 .\!gap-1\.5 {

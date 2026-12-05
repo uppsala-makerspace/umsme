@@ -8,32 +8,19 @@ import { MemberInfoContext } from "/imports/context/MemberInfoContext";
 export default () => {
   const { memberInfo, refetch } = useContext(MemberInfoContext);
 
-  const invite = async (email) => {
-    try {
-      await Meteor.callAsync("inviteFamilyMember", {email});
-      await refetch();
-    } catch (err) {
-      console.error("Failed to invite member to family: ", err);
-    }
+  // Each throws the server's error for the family section to show, after
+  // which the member info is fetched again.
+  const call = (name) => async (...args) => {
+    await Meteor.callAsync(name, ...args);
+    await refetch();
   };
-
-  const cancelInvite = async (email) => {
-    try {
-      await Meteor.callAsync("cancelFamilyMemberInvite", {email});
-      await refetch();
-    } catch (err) {
-      console.error("Failed to cancel invite: ", err);
-    }
-  };
-
-  const removeFamilyMember = async (email) => {
-    try {
-      await Meteor.callAsync("removeFamilyMember", {email});
-      await refetch();
-    } catch (err) {
-      console.error("Failed to remove family member: ", err);
-    }
-  };
+  const addMember = call("family.addMember");
+  const invite = call("family.invite");
+  const inviteExisting = call("family.inviteExisting");
+  const updateMember = call("family.updateMember");
+  const removeMember = call("family.removeMember");
+  const cancelInvite = call("family.cancelInvite");
+  const restoreMember = call("family.restoreMember");
 
   const leaveFamily = async () => {
     try {
@@ -48,7 +35,17 @@ export default () => {
     <Layout>
       {!Meteor.userId() ? <Navigate to="/login" /> : null}
       {memberInfo?.member && (
-        <Account {...memberInfo} addFamilyInvite={invite} cancelFamilyInvite={cancelInvite} removeFamilyMember={removeFamilyMember} onLeaveFamily={leaveFamily}></Account>
+        <Account
+          {...memberInfo}
+          onLeaveFamily={leaveFamily}
+          onAddFamilyMember={(fields) => addMember(fields)}
+          onInviteFamilyMember={(memberId, email) => invite({ memberId, email })}
+          onInviteExisting={(email) => inviteExisting({ email })}
+          onUpdateFamilyMember={(memberId, fields) => updateMember({ memberId, ...fields })}
+          onRemoveFamilyMember={(memberId) => removeMember({ memberId })}
+          onCancelFamilyInvite={(inviteId) => cancelInvite({ inviteId })}
+          onRestoreFamilyMember={(memberId) => restoreMember({ memberId })}
+        />
       )}
     </Layout>
   );

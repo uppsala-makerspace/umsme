@@ -132,21 +132,28 @@ export const MemberQuarterlyLab = {
   },
 };
 
+// The family section's callbacks resolve, as the server's methods would.
+const familyHandlers = {
+  onAddFamilyMember: fn(async () => {}), onInviteFamilyMember: fn(async () => {}), onInviteExisting: fn(async () => {}),
+  onUpdateFamilyMember: fn(async () => {}), onRemoveFamilyMember: fn(async () => {}), onCancelFamilyInvite: fn(async () => {}),
+  onRestoreFamilyMember: fn(async () => {}),
+};
+
 export const FamilyPayer = {
   args: {
     member: { name: 'John Doe', family: true, mid: '123', _id: 'xxx' },
     status: { memberStart, memberEnd, family: true, type: 'member' },
     familyMembers: [
-      {name: 'Jane Doe', email: 'jane@doe.com'},
-      {name: 'Jack Doe', email: 'jack@doe.com'}
+      { _id: 'f1', name: 'Jane Doe', email: 'jane@doe.com' },
+      { _id: 'f2', name: 'Jack Doe', birthyear: 2016, invitedEmail: 'jack@doe.com' },
+      { _id: 'f3', name: 'Lilla Doe', birthyear: 2019 },
      ],
     familyInvites: [
-      { email: 'pending@example.com' }
+      { _id: 'i1', email: 'pending@example.com' }
     ],
+    formerFamilyMembers: [{ _id: 'f9', name: 'Kusin Doe', birthyear: 2015 }],
     memberships: familyMemberships,
-    addFamilyInvite: fn(),
-    cancelFamilyInvite: fn(),
-    removeFamilyMember: fn(),
+    ...familyHandlers,
   },
 };
 
@@ -155,14 +162,13 @@ export const FamilyPayerNoInvites = {
     member: { name: 'John Doe', family: true, mid: '123', _id: 'xxx' },
     status: { memberStart, memberEnd, family: true, type: 'member' },
     familyMembers: [
-      {name: 'Jane Doe', email: 'jane@doe.com'},
-      {name: 'Jack Doe', email: 'jack@doe.com'}
+      { _id: 'f1', name: 'Jane Doe', email: 'jane@doe.com' },
+      { _id: 'f2', name: 'Jack Doe', birthyear: 2016, invitedEmail: 'jack@doe.com' },
+      { _id: 'f3', name: 'Lilla Doe', birthyear: 2019 },
      ],
     familyInvites: [],
     memberships: familyMemberships,
-    addFamilyInvite: fn(),
-    cancelFamilyInvite: fn(),
-    removeFamilyMember: fn(),
+    ...familyHandlers,
   },
 };
 
@@ -171,14 +177,13 @@ export const FamilyLabPayer = {
     member: { name: 'John Doe', family: true, mid: '123', _id: 'xxx' },
     status: { memberStart, memberEnd, labEnd: memberEnd, family: true, type: 'labandmember' },
     familyMembers: [
-      {name: 'Jane Doe', email: 'jane@doe.com'},
-      {name: 'Jack Doe', email: 'jack@doe.com'}
+      { _id: 'f1', name: 'Jane Doe', email: 'jane@doe.com' },
+      { _id: 'f2', name: 'Jack Doe', birthyear: 2016, invitedEmail: 'jack@doe.com' },
+      { _id: 'f3', name: 'Lilla Doe', birthyear: 2019 },
      ],
     familyInvites: [],
     memberships: familyLabMemberships,
-    addFamilyInvite: fn(),
-    cancelFamilyInvite: fn(),
-    removeFamilyMember: fn(),
+    ...familyHandlers,
   },
 };
 

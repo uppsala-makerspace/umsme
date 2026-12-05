@@ -1,6 +1,5 @@
-import { PaperAirplaneIcon, TrashIcon } from '@heroicons/react/24/outline';
 import PropTypes from 'prop-types';
-import { default as React, useState } from "react";
+import { default as React } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from 'react-router-dom';
 
@@ -8,78 +7,17 @@ import Memberships from "./Memberships";
 import MembershipStatus from "/imports/components/MembershipStatus";
 import { daysBetween } from "/imports/common/lib/dateUtils";
 import Button from "../../components/Button";
-import Input from "../../components/Input";
+import FamilySection from "./FamilySection";
 import MainContent from "../../components/MainContent";
 
-const Account = ({ member, memberships, familyMembers, familyInvites = [], status, paying, addFamilyInvite, cancelFamilyInvite, removeFamilyMember, onLeaveFamily }) => {
-  const [addFamilyMemberMode, setAddFamilyMemberMode] = useState(false);
-  const [newFamilyMemberInfo, setNewFamilyMemberInfo] = useState({});
-  const [newFamilyMemberError, setNewFamilyMemberError] = useState({});
-
-
+const Account = ({
+  member, memberships, familyMembers, familyInvites = [], formerFamilyMembers = [], status, paying, onLeaveFamily,
+  onRestoreFamilyMember, onAddFamilyMember, onInviteFamilyMember, onInviteExisting, onUpdateFamilyMember, onRemoveFamilyMember, onCancelFamilyInvite,
+}) => {
   const { t } = useTranslation();
 
   const payingFamilyMember = member.family && !member.infamily;
   const memberDaysRemaining = status.memberEnd ? daysBetween(new Date(), status.memberEnd) : null;
-
-  const validateEmail = (email) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  };
-
-  const validateNewFamilyMemberInfo = () => {
-    const validation = {
-      emailEmpty: false,
-      emailInvalid: false,
-      errorMassages: []
-    }
-
-    if (!newFamilyMemberInfo.email || newFamilyMemberInfo.email?.length == 0) {
-      validation.emailEmpty = true
-      validation.errorMassages.push(t("email") + " " + t("CantBeEmpty"))
-    } else {
-      validation.emailInvalid = !validateEmail(newFamilyMemberInfo.email)
-      if (validation.emailInvalid) {
-        validation.errorMassages.push(t("email") + " " + t("IsInvalid"))
-      }
-    }
-
-    setNewFamilyMemberError(validation)
-
-    return !validation.emailEmpty && !validation.emailInvalid
-  }
-
-  const saveNewMember = () => {
-    if (validateNewFamilyMemberInfo()) {
-      if (addFamilyInvite) {
-        addFamilyInvite(newFamilyMemberInfo.email);
-      }
-
-      setNewFamilyMemberInfo({})
-      setAddFamilyMemberMode(false)
-    }
-  }
-
-  const showNewMemberInfo = () => {
-    setNewFamilyMemberError({})
-    setAddFamilyMemberMode(true)
-  }
-
-  const cancelNewMember = () => {
-    setNewFamilyMemberInfo({})
-    setNewFamilyMemberError({})
-    setAddFamilyMemberMode(false)
-  }
-
-  const handleUpdateNewFamilyMemberEmail = (value) => {
-    setNewFamilyMemberInfo({email: value})
-  }
-
-  const handleRemoveFamilyMember = (email) => {
-    if (removeFamilyMember) {
-      removeFamilyMember(email);
-    }
-  }
 
   return (
     <MainContent>
@@ -121,70 +59,13 @@ const Account = ({ member, memberships, familyMembers, familyInvites = [], statu
         )}
 
         {payingFamilyMember && (
-          <div className="flex flex-col gap-4">
-            <div>
-              <div className='flex justify-between border-b-2 border-gray-600'>
-                <span className='text-gray-600'>{t("FamilyMembers")}</span>
-                <span className='text-gray-600 text-sm'>[{(familyMembers?.length || 0) + (familyInvites?.length || 0)}/4]</span>
-              </div>
-              <div className="">
-                {familyMembers?.map((fm, index) => (
-                  <div key={index} className="flex justify-between py-1 items-center">
-                    <div className='flex flex-col'>
-                      <span className="font-bold">{`${fm.name}`}</span>
-                      <span className='text-sm'>{fm.email ? `${fm.email}` : ''}</span>
-                    </div>
-                    <TrashIcon className='w-5 h-5 cursor-pointer text-gray-600 hover:text-gray-800' onClick={() => handleRemoveFamilyMember(fm.email)} />
-                  </div>
-                ))}
-              </div>
-            </div>
-            {familyInvites?.length > 0 && (
-              <div>
-                <div className='flex justify-between border-b-2 border-gray-600'>
-                  <span className='text-gray-600'>{t("Invites")}</span>
-                </div>
-                <div className="">
-                  {familyInvites.map((invite, index) => (
-                    <div key={index} className="flex justify-between py-1 items-center">
-                      <div className='flex flex-col'>
-                        <span className='text-sm'>{invite.email}</span>
-                      </div>
-                      <TrashIcon
-                        className='w-5 h-5 cursor-pointer text-gray-600 hover:text-gray-800'
-                        onClick={() => cancelFamilyInvite && cancelFamilyInvite(invite.email)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <FamilySection
+            familyMembers={familyMembers || []} familyInvites={familyInvites || []} formerFamilyMembers={formerFamilyMembers || []}
+            onRestore={onRestoreFamilyMember}
+            onAdd={onAddFamilyMember} onInvite={onInviteFamilyMember} onInviteExisting={onInviteExisting}
+            onUpdate={onUpdateFamilyMember} onRemove={onRemoveFamilyMember} onCancelInvite={onCancelFamilyInvite}
+          />
         )}
-
-        {addFamilyMemberMode ?
-          <>
-            <form className='flex flex-col justify-stretch border rounded border-gray-400 p-1 gap-1 my-2'>
-              <Input
-                id='family_member_email'
-                type="email"
-                placeholder={t("email")}
-                autoFocus
-                onChange={(e) => handleUpdateNewFamilyMemberEmail(e.target.value)}
-                className="!mb-0"
-                error={newFamilyMemberError.errorMassages?.join(", ")}
-              />
-            </form>
-            <div className="flex gap-2">
-              <Button variant="secondary" className="flex-1" onClick={cancelNewMember}>{t("cancel")}</Button>
-              <Button className="flex-1" onClick={saveNewMember}><PaperAirplaneIcon className="w-4 h-4 inline" /> {t("SendInvite")}</Button>
-            </div>
-          </>
-          :
-          payingFamilyMember && (familyMembers?.length || 0) + (familyInvites?.length || 0) < 4 && (
-            <Button variant="secondary" onClick={showNewMemberInfo}>{t("AddFamilyMember")}</Button>
-          )
-        }
 
         {!member.infamily && memberships && (
           <Memberships memberships={memberships} />
@@ -208,12 +89,22 @@ Account.propTypes = {
   status: PropTypes.object,
   /** The paying member (either self or family payer) */
   paying: PropTypes.object,
-  /** Callback to invite a new family member by email */
-  addFamilyInvite: PropTypes.func,
-  /** Callback to cancel a pending family member invite */
-  cancelFamilyInvite: PropTypes.func,
-  /** Callback to remove an accepted family member */
-  removeFamilyMember: PropTypes.func,
+  /** Add a family member by name ({ name, birthyear, email }); the email becomes an invitation */
+  onAddFamilyMember: PropTypes.func,
+  /** Invite a family member without an email (memberId, email) */
+  onInviteFamilyMember: PropTypes.func,
+  /** Invite someone with a member of their own (email) */
+  onInviteExisting: PropTypes.func,
+  /** Correct a family member's name and year of birth (memberId, { name, birthyear }) */
+  onUpdateFamilyMember: PropTypes.func,
+  /** Take a member out of the family (memberId) */
+  onRemoveFamilyMember: PropTypes.func,
+  /** Members added by name and taken out again, kept for their history */
+  formerFamilyMembers: PropTypes.array,
+  /** Put a former family member back (memberId) */
+  onRestoreFamilyMember: PropTypes.func,
+  /** Withdraw an invitation (inviteId) */
+  onCancelFamilyInvite: PropTypes.func,
   /** Callback to leave a family membership */
   onLeaveFamily: PropTypes.func,
 };

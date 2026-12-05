@@ -131,6 +131,11 @@ const E2E_ONLY = [
   { key: 'rfidOwner', email: at('rfid-owner'), name: 'Rita Tagg',
     description: 'a member without an RFID tag, whose profile the RFID test gives one',
     payments: [['memberBase', -30]] },
+  { key: 'familyParent', email: at('family-parent'), name: 'Pia Förälder',
+    description: 'family payer who adds family members by name; has Stora Barnet, invited to family-joiner',
+    payments: [['familyLab', -60]] },
+  { key: 'familyJoiner', email: at('family-joiner'), name: null, member: false,
+    description: 'logged in, no member yet, invited to be Stora Barnet in the family of family-parent' },
 ];
 
 /** Member numbers from 101, in list order, for everyone who is a member. */

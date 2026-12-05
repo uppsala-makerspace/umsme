@@ -205,6 +205,12 @@ export const models = {
       },
       optional: true,
     },
+    // Where a member added by name comes from: the family whose payer added
+    // them, and when (common/server/members/family.js). Never changes, so a
+    // member without an email taken out of the family can still be traced.
+    addedBy: { label: "Added by", type: Object, optional: true, autoform: { omit: true } },
+    "addedBy.payerId": { label: "Added by the family of", type: String, max: 50 },
+    "addedBy.at": { label: "Added", type: Date },
     storage: { label: "Storage box number", type: Number, optional: true },
     storagequeue: {
       label: "In queue for storage",
@@ -696,6 +702,10 @@ export const models = {
         omit: true,
       }
     },
+    // The member the family's payer added, whom the invitation is for: who
+    // accepts becomes that member (common/server/members/family.js). Absent on
+    // an invitation to someone with a member of their own.
+    memberId: { label: "Member", type: String, max: 50, optional: true, autoform: { omit: true } },
   },
   liabilityDocument: {
     title: { label: "Title", type: String, max: 200 },

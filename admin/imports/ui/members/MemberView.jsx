@@ -36,7 +36,13 @@ const membershipColumns = [
 const familyColumns = [
   { field: 'mid', headerName: 'Id', width: 80 },
   { field: 'name', headerName: 'Name', flex: 1, minWidth: 180, renderCell: ({ row, value }) => <Link href={`/member/${row._id}`} underline="hover">{value}</Link> },
-  { field: 'email', headerName: 'Email', flex: 1, minWidth: 200 },
+  {
+    // Added by name, a family member has no email until invited and joined (common/server/members/family.js).
+    field: 'email', headerName: 'Email', flex: 1, minWidth: 200,
+    renderCell: ({ row }) => row.email || (row.invitedEmail
+      ? <Typography variant="body2" component="span" color="text.secondary">invited: {row.invitedEmail}</Typography>
+      : <Typography variant="body2" component="span" color="text.secondary"><em>no email</em></Typography>),
+  },
   expiryColumn('member', 'Member date'),
   expiryColumn('lab', 'Lab date'),
 ];
@@ -137,6 +143,7 @@ export const MemberView = ({ member, detail, values, onChange, onSave, busy = fa
                   {detail.invites.map((invite) => (
                     <ListItem key={invite._id} divider secondaryAction={<Button size="small" color="error" disabled={busy} onClick={() => ask('Cancel the invite?', `The pending invite to ${invite.email} is cancelled.`, 'Cancel invite', () => on.cancelInvite(invite._id))}>Cancel invite</Button>}>
                       {invite.invitee ? <><Link href={`/member/${invite.invitee._id}`}>{invite.invitee.name}</Link>&nbsp;{invite.email}</> : invite.email}
+                      {invite.forMember && <>&nbsp;— for <Link href={`/member/${invite.forMember._id}`}>{invite.forMember.name}</Link></>}
                     </ListItem>
                   ))}
                 </List>
@@ -155,7 +162,24 @@ export const MemberView = ({ member, detail, values, onChange, onSave, busy = fa
             </List>
           </TabPart>
         )}
-        {!detail.payer && !patron && detail.invitesReceived.length === 0 && <TabToolbar note="Not part of a family." />}
+        {detail.addedBy && (
+          <TabPart title="Added by a family">
+            Added by name to the family of <Link href={memberPath(detail.addedBy.payerId, 'family')}>{detail.addedBy.name}</Link> on {day(detail.addedBy.at)}
+            {!member.email && ', and has no email: has never logged in'}.
+          </TabPart>
+        )}
+        {detail.formerFamily?.length > 0 && (
+          <TabPart title="Added by this family, no longer in it" count={detail.formerFamily.length}>
+            <List dense disablePadding>
+              {detail.formerFamily.map((m) => (
+                <ListItem key={m._id} divider>
+                  <Link href={memberPath(m._id)}>{m.name}</Link>&nbsp;({m.mid}){m.email ? <>&nbsp;{m.email}</> : <>&nbsp;<em>no email</em></>}
+                </ListItem>
+              ))}
+            </List>
+          </TabPart>
+        )}
+        {!detail.payer && !patron && !detail.addedBy && !detail.formerFamily?.length && detail.invitesReceived.length === 0 && <TabToolbar note="Not part of a family." />}
       </Panel>
 
       {!member.infamily && (

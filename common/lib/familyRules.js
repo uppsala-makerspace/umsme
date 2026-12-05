@@ -1,3 +1,6 @@
+/** How many a family holds besides its payer: members and invitations to someone new. */
+export const FAMILY_MAX_DEPENDENTS = 4;
+
 /**
  * Whether a member's own memberships grant family status.
  *

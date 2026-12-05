@@ -373,8 +373,9 @@ Invitations for family membership. No schema validation attached (simple collect
 |-------|------|-------------|
 | `email` | String (max 200) | Email of the person being invited |
 | `infamily` | String (max 50) | `_id` of the paying family member issuing the invite |
+| `memberId` | String (max 50), optional | The member the payer added by name, whom the invitation is for |
 
-**Lifecycle**: An invite is created when a paying family member invites someone. When the invited person registers, their `Member.infamily` is set to the inviter's `_id` and the invite is consumed.
+**Lifecycle**: An invite is created when the payer gives an email for a member added by name (`memberId`), or invites someone with a member of their own. When the owner of the address, logged in with it verified, accepts, the address goes onto that member (or the member added is merged into their own), or their own member gets `infamily`; the invite is consumed. See [auth-and-roles.md](auth-and-roles.md#9-family-members-and-invitations).
 
 ---
 
@@ -426,7 +427,7 @@ This means family members do not have their own Memberships. Their membership va
 
 ### Invites
 
-Family members are added via the Invites collection. The paying member creates an invite with the family member's email. When the invited person registers or is matched, their `infamily` field is set.
+Family members are added by name by the paying member, as Members with `infamily` set, no email, and their origin in `addedBy: { payerId, at }`, which never changes; an email for one is an invitation (`Invites` with `memberId`), joined only when its owner says yes. An invitation without `memberId` is to someone with a member of their own, who joins the family by accepting. See [auth-and-roles.md](auth-and-roles.md#9-family-members-and-invitations).
 
 ### Denormalized fields on family members
 

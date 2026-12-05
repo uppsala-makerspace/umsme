@@ -31,6 +31,7 @@ import { uploadImage } from '/imports/common/server/googleDrive';
 import { daysFromNow, DAY_MS } from '../dates';
 import { makeUser } from '../accounts';
 import { makeMember, pay, joinFamily, randomHex, PRICES } from '../members';
+import Invites from '/imports/common/collections/Invites';
 import { makeStorageWalls, makeStorageUnit } from '../storage';
 import { makeFakeLock } from '../lock';
 import { makeFakeBank } from '../bank';
@@ -101,6 +102,7 @@ export const buildDemo = async ({ random, people, now }) => {
 
   const bulk = [];
   let bulkCount = 0;
+  let invitedChild = false;
   while (bulkCount < BULK_MEMBERS) {
     const kind = pickProfile();
     const person = people.person();
@@ -130,15 +132,22 @@ export const buildDemo = async ({ random, people, now }) => {
       await yearly(member, ['familyBase', 'familyLab'], recent, years);
       for (let n = random.int(1, 3); n > 0 && bulkCount < BULK_MEMBERS; n -= 1) {
         const relative = people.person({ minAge: n === 1 ? 20 : 8, maxAge: n === 1 ? 70 : 19 });
+        // A child under 16 is added by name, without an email, as the app
+        // does (common/server/members/family.js); the first such is invited.
+        const child = now.getFullYear() - relative.birthyear < 16;
         const dependent = await makeMember({
           mid: nextMid(),
           name: `${relative.name.split(' ')[0]} ${person.name.split(' ')[1]}`,
-          email: relative.email,
+          ...(child ? { addedBy: { payerId: member._id, at: days(-random.int(10, 200)) } } : { email: relative.email }),
           mobile: relative.mobile,
           birthyear: relative.birthyear,
           ...liabilityFor('current'),
         });
         bulk.push(await joinFamily(dependent, member));
+        if (child && !invitedChild) {
+          invitedChild = true;
+          await Invites.insertAsync({ email: relative.email, infamily: member._id, memberId: dependent._id });
+        }
         bulkCount += 1;
       }
     }
@@ -146,7 +155,7 @@ export const buildDemo = async ({ random, people, now }) => {
   }
   // A few bulk members can log in too, as the app would have it; most of
   // them have used the app lately, some never.
-  for (const member of random.shuffle(bulk).slice(0, 20)) {
+  for (const member of random.shuffle(bulk.filter((m) => m.email)).slice(0, 20)) {
     const userId = await makeUser({ email: member.email, password: PASSWORD });
     if (random.chance(0.8)) {
       await Meteor.users.updateAsync(userId, { $set: { lastSeenAt: days(-random.int(0, 120)) } });

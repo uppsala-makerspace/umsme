@@ -137,7 +137,8 @@ export const familyCandidateSelector = familyCandidate;
 export const addFamilyMember = async (payerId, memberId, { userId }) => {
   const payer = await memberOf(payerId);
   if (!payer.family || payer.infamily) throw new Meteor.Error('not-payer', 'The member does not pay for a family');
-  if (!(await Members.findOneAsync({ _id: memberId, ...familyCandidate(payerId) }))) {
+  // $and: spread, the candidate's own `_id: { $ne }` would replace `_id: memberId`.
+  if (!(await Members.findOneAsync({ $and: [{ _id: memberId }, familyCandidate(payerId)] }))) {
     throw new Meteor.Error('not-candidate', 'The member is in a family already, or pays for one');
   }
   await Members.updateAsync(memberId, { $set: { infamily: payerId, updatedAt: new Date() } });
@@ -158,8 +159,11 @@ const same = (a, b) => (a && b ? a.getTime() === b.getTime() : !a && !b);
 export const memberDetail = async (memberId) => {
   const member = await memberOf(memberId);
   const status = await memberStatus(member);
-  const familyMembers = await Members.find({ infamily: memberId }, { fields: { name: 1, mid: 1, email: 1, member: 1, lab: 1 }, sort: { name: 1 } }).fetchAsync();
   const invites = await Invites.find({ infamily: memberId }).fetchAsync();
+  // A member added by name has the invitation waiting for it (Invites.memberId).
+  const invitedFor = new Map(invites.filter((i) => i.memberId).map((i) => [i.memberId, i.email]));
+  const familyMembers = (await Members.find({ infamily: memberId }, { fields: { name: 1, mid: 1, email: 1, member: 1, lab: 1 }, sort: { name: 1 } }).fetchAsync())
+    .map((m) => ({ ...m, invitedEmail: invitedFor.get(m._id) || null }));
   const invitees = Object.fromEntries((await Members.find({ email: { $in: invites.map((i) => i.email) } }, { fields: { name: 1, email: 1 } }).fetchAsync()).map((m) => [m.email, m]));
   const received = member.email ? await Invites.find({ email: member.email }).fetchAsync() : [];
   const inviters = Object.fromEntries((await Members.find({ _id: { $in: received.map((i) => i.infamily) } }, { fields: { name: 1 } }).fetchAsync()).map((m) => [m._id, m.name]));
@@ -172,7 +176,20 @@ export const memberDetail = async (memberId) => {
     payer: member.infamily ? (await Members.findOneAsync(member.infamily, { fields: { name: 1 } })) || { _id: member.infamily, name: member.infamily } : null,
     user: user ? { _id: user._id, username: user.username || user.emails?.[0]?.address } : null,
     familyMembers,
-    invites: invites.map((i) => ({ _id: i._id, email: i.email, invitee: invitees[i.email] || null })),
+    // Where a member added by name comes from (addedBy), and those this
+    // family added who are out of it again, kept for their history.
+    addedBy: member.addedBy ? {
+      payerId: member.addedBy.payerId, at: member.addedBy.at,
+      name: (await Members.findOneAsync(member.addedBy.payerId, { fields: { name: 1 } }))?.name || member.addedBy.payerId,
+    } : null,
+    formerFamily: await Members.find(
+      { 'addedBy.payerId': memberId, infamily: { $ne: memberId } },
+      { fields: { name: 1, mid: 1, email: 1, infamily: 1, addedBy: 1 }, sort: { name: 1 } },
+    ).fetchAsync(),
+    invites: invites.map((i) => ({
+      _id: i._id, email: i.email, invitee: invitees[i.email] || null,
+      forMember: i.memberId ? (familyMembers.find((m) => m._id === i.memberId) || null) : null,
+    })),
     invitesReceived: received.map((i) => ({ _id: i._id, infamily: i.infamily, inviterName: inviters[i.infamily] || i.infamily })),
     memberships: await Memberships.find({ mid: memberId }, { sort: { start: -1 } }).fetchAsync(),
   };
