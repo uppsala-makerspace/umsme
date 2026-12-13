@@ -12,7 +12,7 @@
  */
 
 export const GROUP_TYPES = ["steering", "function", "responsibility"];
-export const WORKSHOP_KINDS = ["workshop", "areaOfInterest"];
+export const WORKSHOP_KINDS = ["workshop", "areaOfInterest", "course"];
 export const WORKSHOP_STATUSES = ["established", "trial", "forming", "decommissioned"];
 export const JOIN_POLICIES = ["open", "request-any", "request-responsible"];
 
@@ -123,15 +123,22 @@ export const groupCompleteness = (group) => {
 // A workshop document without a kind predates the field and is a workshop.
 export const isAreaOfInterest = (workshop) => workshop?.kind === "areaOfInterest";
 
+// A course (kursverksamhet, like the Saturday courses): activities one enrols
+// in for a semester as a whole (common/server/courses/).
+export const isCourse = (workshop) => workshop?.kind === "course";
+
+/** Not a workshop: an area of interest or a course, with no room of its own to keep. */
+const roomless = (workshop) => isAreaOfInterest(workshop) || isCourse(workshop);
+
 /**
  * Guideline requirements on a workshop: a name ending in "verkstad" or
  * "verkstaden" (definite form), a description, a representative image, a
  * Slack channel, and a responsible steering group with at least two active
  * members.
  *
- * An area of interest is lighter: it occupies no space of its own to keep in
- * order, so one active member in its steering group is enough, and its name is
- * free.
+ * An area of interest or a course is lighter: it occupies no space of its own
+ * to keep in order, so one active member in its steering group is enough, and
+ * its name is free.
  *
  * @param {object} workshop
  * @param {object|null} group  The linked responsible group (or null).
@@ -148,11 +155,11 @@ export const workshopCompleteness = (workshop, group, activeMemberCount = 0) => 
   if (!workshop?.slackChannel) missing.push("slackChannel");
   if (!workshop?.groupId || !group) {
     missing.push("groupId");
-  } else if (activeMemberCount < (isAreaOfInterest(workshop) ? 1 : 2)) {
+  } else if (activeMemberCount < (roomless(workshop) ? 1 : 2)) {
     missing.push("groupMembers");
   }
   if (
-    !isAreaOfInterest(workshop) &&
+    !roomless(workshop) &&
     workshop?.name?.sv &&
     !/verkstad(en)?$/i.test(workshop.name.sv.trim())
   ) {

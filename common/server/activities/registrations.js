@@ -16,6 +16,7 @@ import { findMissingPrerequisites, metCertificateIds } from '/imports/common/lib
 import { Members } from '/imports/common/collections/members';
 import { hasValidCertificate } from './certificates';
 import * as notify from './notify';
+import { courseIdOfEvent, semesterOfEvent, isEnrolled } from '/imports/common/server/courses/courses';
 
 /**
  * Registrations to events, the queue, check-in and attendance
@@ -35,7 +36,22 @@ export const resolvedEvent = async (eventId) => {
   const event = await Events.findOneAsync(eventId);
   if (!event) throw new Meteor.Error('not-found', 'No such event');
   const activity = event.activityId ? await Activities.findOneAsync(event.activityId) : null;
-  return { event, activity, resolved: resolveEvent(event, activity) };
+  const resolved = resolveEvent(event, activity);
+  // An event of a course keeps attendance from the semester's participants (tracksAttendance).
+  const courseId = await courseIdOfEvent(resolved, activity);
+  return { event, activity, resolved: courseId ? { ...resolved, courseId } : resolved };
+};
+
+/**
+ * At an event of a course, only the semester's participants sign up, are
+ * marked as come or are added: one not enrolled in the semester it falls in
+ * is refused (common/server/courses/courses.js).
+ */
+const requireEnrolled = async (resolved, memberId) => {
+  const semester = await semesterOfEvent(resolved.courseId, resolved.start);
+  if (!(await isEnrolled(semester?._id, memberId))) {
+    throw new Meteor.Error('not-enrolled', 'The events of the course are for those enrolled in the semester');
+  }
 };
 
 /** Take a seat if one is free: true when taken. */
@@ -98,6 +114,7 @@ export const register = async (eventId, memberId, { info = '', userId, override 
     throw new Meteor.Error('closed', 'The event takes no registrations');
   }
   if (!override && !registrationOpen(resolved, now)) throw new Meteor.Error('closed', 'Registration has closed');
+  if (!override && resolved.courseId) await requireEnrolled(resolved, memberId);
   const text = (info || '').trim();
   if (!override && resolved.infoRequired && !text) throw new Meteor.Error('info-required', 'The event asks for some information');
   if (!override && resolved.requiredCertificateId && !(await hasValidCertificate(memberId, resolved.requiredCertificateId, now))) {
@@ -242,6 +259,25 @@ export const markAttended = async (eventId, memberId, attended, { userId, now = 
   const { resolved } = await resolvedEvent(eventId);
   if (resolved.status === 'cancelled') throw new Meteor.Error('closed', 'The event was called off');
   if (!override && !attendanceOpen(resolved, now)) throw new Meteor.Error('closed', 'The attendance is not open');
+  // At an event of a course, one of the semester's participants who did not
+  // sign up is marked from the semester's list: a row of its own, holding no
+  // seat, removed again when taken back.
+  if (resolved.courseId) {
+    const found = await EventRegistrations.findOneAsync({ eventId, memberId });
+    if (!found || found.roster) {
+      if (attended) {
+        if (found) return;
+        if (!override) await requireEnrolled(resolved, memberId);
+        const fields = { eventId, memberId, state: 'attended', stateChangedAt: now, registeredAt: now, roster: true };
+        const docId = await EventRegistrations.insertAsync(fields);
+        await recordChange({ userId, domain: DOMAIN, action: 'attended', docId, after: fields });
+      } else if (found) {
+        await EventRegistrations.removeAsync(found._id);
+        await recordChange({ userId, domain: DOMAIN, action: 'unattended', docId: found._id, before: found });
+      }
+      return;
+    }
+  }
   const registration = await registrationOf(eventId, memberId);
   if (attended) {
     if (!['approved', 'checkedIn', 'noShow'].includes(registration.state)) {
@@ -264,9 +300,15 @@ export const markAttended = async (eventId, memberId, attended, { userId, now = 
  * the certificate signing up asks for is asked here, and the seats may run
  * over: they came. One who holds a seat already is marked as come.
  */
-export const addAttendee = async (eventId, memberId, { userId, now = new Date() }) => {
+export const addAttendee = async (eventId, memberId, { userId, now = new Date(), override = false }) => {
   const { resolved } = await resolvedEvent(eventId);
   if (!attendanceOpen(resolved, now)) throw new Meteor.Error('closed', 'Participants are added while the attendance is recorded');
+  if (resolved.courseId && !override) await requireEnrolled(resolved, memberId);
+  // At an event of a course, one without a registration is marked from the semester's list.
+  if (resolved.courseId && !(await EventRegistrations.findOneAsync({ eventId, memberId }))) {
+    await markAttended(eventId, memberId, true, { userId, now, override: true });
+    return;
+  }
   if (!(await Members.findOneAsync(memberId, { fields: { _id: 1 } }))) throw new Meteor.Error('not-found', 'No such member');
   const existing = await EventRegistrations.findOneAsync({ eventId, memberId });
   if (existing?.state === 'attended') throw new Meteor.Error('registered', 'Already marked as come');
@@ -321,7 +363,7 @@ export const certificateRequestFor = async (eventId, memberId, { userId, certifi
 export const closeAttendance = async (eventId, { userId, now = new Date() }) => {
   const { event, resolved } = await resolvedEvent(eventId);
   if (event.attendanceClosedAt) return 0;
-  if (!attendanceClosable(resolved, now)) throw new Meteor.Error('closed', 'The attendance opens half an hour before the start');
+  if (!attendanceClosable(resolved, now)) throw new Meteor.Error('closed', 'The attendance opens on the day of the event');
   const stayed = await EventRegistrations.find({ eventId, state: { $in: ['approved', 'checkedIn'] } }).fetchAsync();
   for (const registration of stayed) await setState(registration, 'noShow', { userId, now });
   await releaseSeats(eventId, stayed.length);

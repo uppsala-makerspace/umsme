@@ -51,7 +51,7 @@ export default function InitiatedPaymentPage() {
       try {
         const result = await Meteor.callAsync("payment.getStatus", externalId);
         if (result.kind === "storeItem") {
-          setPurchase((known) => known || { item: result.item, amount: result.amount, comment: result.comment, event: result.event || null });
+          setPurchase((known) => known || { item: result.item, amount: result.amount, comment: result.comment, event: result.event || null, semesterFee: result.semesterFee || null });
         }
 
         if (result.status === "PAID") {

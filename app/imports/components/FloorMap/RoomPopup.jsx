@@ -124,7 +124,7 @@ const RoomPopup = ({ room, onClose, slackChannelIds, slackTeam }) => {
                   >
                     <span className="flex items-center gap-2 font-semibold leading-snug">
                       {localized(area.name, lang)}
-                      <AreaOfInterestTag />
+                      <AreaOfInterestTag kind={area.kind === "course" ? "course" : "areaOfInterest"} />
                     </span>
                     <span className="text-gray-400 text-xl ml-2">&rarr;</span>
                   </Link>

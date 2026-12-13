@@ -52,7 +52,7 @@ const membershipFacts = (ms) => [
  *   `detail` as payments.detail returns it.
  */
 export const PaymentView = ({ detail, busy = false, error, search, on, comments }) => {
-  const { payment, member, membership, initiatedPayment, storeItem, event, eventChoices = [], linkable } = detail;
+  const { payment, member, membership, initiatedPayment, storeItem, event, eventChoices = [], semesterFee = null, linkable } = detail;
   const [asking, setAsking] = useState(null);
   const [chosen, setChosen] = useState(null);
   const ask = (title, text, confirmLabel, then) => setAsking({ title, text, confirmLabel, then });
@@ -89,6 +89,11 @@ export const PaymentView = ({ detail, busy = false, error, search, on, comments 
           {event && (
             <Typography variant="body1" sx={{ mb: 1 }}>
               For the event: <Link href={eventPath(event._id)}>{event.name?.sv || event._id}, {dateTime(event.start)}</Link>
+            </Typography>
+          )}
+          {semesterFee && (
+            <Typography variant="body1" sx={{ mb: 1 }}>
+              Semester fee {semesterFee.semesterName?.sv}, <Link href={`/workshop/${semesterFee.courseId}`}>{semesterFee.courseName?.sv}</Link>, for {semesterFee.participants.join(', ')}
             </Typography>
           )}
           {(eventChoices.length > 0 || event) && (

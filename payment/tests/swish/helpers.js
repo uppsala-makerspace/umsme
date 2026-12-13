@@ -41,7 +41,7 @@ export async function createInitiatedPayment(memberId, externalId, paymentType, 
  * Create an initiated webshop purchase for testing. `kind: 'storeItem'` is what
  * sends the callback down the purchase branch instead of the membership one.
  */
-export async function createInitiatedPurchase(memberId, externalId, item, { amount = 150, comment, eventId } = {}) {
+export async function createInitiatedPurchase(memberId, externalId, item, { amount = 150, comment, eventId, courseSemesterId, participantIds } = {}) {
   return await initiatedPayments.insertAsync({
     externalId,
     member: memberId,
@@ -53,6 +53,7 @@ export async function createInitiatedPurchase(memberId, externalId, item, { amou
     itemCode: item.code,
     ...(comment ? { comment } : {}),
     ...(eventId ? { eventId } : {}),
+    ...(courseSemesterId ? { courseSemesterId, participantIds } : {}),
   });
 }
 

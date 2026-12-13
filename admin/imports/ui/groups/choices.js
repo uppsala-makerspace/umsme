@@ -13,6 +13,8 @@ const byName = (a, b) => (a.name?.sv || '').localeCompare(b.name?.sv || '', 'sv'
  * What the group and workshop pages link to and choose among: groups,
  * workshops, spaces and categories, ready to be offered as choices.
  */
+const KIND_GROUPS = { workshop: 'Workshops', areaOfInterest: 'Areas of interest', course: 'Courses' };
+
 export const useChoices = () => useTracker(() => {
   const handle = Meteor.subscribe('admin.groupsAndWorkshops.choices');
   const categoriesHandle = Meteor.subscribe('admin.categories.list');
@@ -24,7 +26,7 @@ export const useChoices = () => useTracker(() => {
     groups,
     workshops,
     spaceOptions: spaces.map((s) => ({ value: s._id, label: `${s.name?.sv || s._id} (${FLOORS[s.floor] || s.floor})`, group: FLOORS[s.floor] })),
-    workshopOptions: workshops.map((w) => ({ value: w._id, label: w.name?.sv || w._id, group: w.kind === 'areaOfInterest' ? 'Areas of interest' : 'Workshops' })),
+    workshopOptions: workshops.map((w) => ({ value: w._id, label: w.name?.sv || w._id, group: KIND_GROUPS[w.kind] || 'Workshops' })),
     categoryOptions: Categories.find().fetch()
       .sort((a, b) => (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity) || byName(a, b))
       .map((c) => ({ value: c._id, label: c.name?.sv || c._id })),

@@ -2,6 +2,8 @@
  * Shared test helpers used by both swish and business-logic tests
  */
 
+import { Semesters } from '/imports/common/collections/semesters';
+import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import { Payments } from '/imports/common/collections/payments';
 import { initiatedPayments } from '/imports/common/collections/initiatedPayments';
 import { Memberships } from '/imports/common/collections/memberships';
@@ -26,6 +28,8 @@ export async function clearTestData() {
   await Memberships.removeAsync({});
   await Members.removeAsync({});
   await StoreItems.removeAsync({});
+  await Semesters.removeAsync({});
+  await CourseEnrolments.removeAsync({});
 }
 
 /**

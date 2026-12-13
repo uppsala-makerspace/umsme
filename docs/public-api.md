@@ -86,8 +86,8 @@ Content type is `application/json; charset=utf-8`.
 | Field    | Type      | Description |
 | -------- | --------- | ----------- |
 | `id`     | string    | Identifier derived from the Swedish name, unique across all entries. See [Identifiers](#identifiers). |
-| `kind`   | string    | `workshop`, `areaOfInterest`, `group` or `activity` (see [Activities](#activities)). |
-| `status` | string    | Workshops and areas of interest only: `established` or `trial`. |
+| `kind`   | string    | `workshop`, `areaOfInterest`, `course`, `group` or `activity` (see [Activities](#activities)). |
+| `status` | string    | Workshops, areas of interest and courses only: `established` or `trial`. |
 | `type`   | string    | Groups only: always `function`. |
 | `name`   | bilingual | Display name. |
 | `categories` | array | Workshops, areas of interest and groups: the `id`s of their [categories](#categories). Absent when there are none. |
@@ -95,6 +95,7 @@ Content type is `application/json; charset=utf-8`.
 | `icon`   | URL       | Icon of the entry's primary space. |
 | `image`  | URL       | The entry's own picture. |
 | `spaces` | array     | The rooms the entry uses, primary first. Absent when it has no primary room. |
+| `semesters` | array   | Courses only: the semesters under way or to come, earliest first (see below). Absent when there are none. |
 
 Each item in `spaces`:
 
@@ -108,7 +109,18 @@ Each item in `spaces`:
 A **workshop** has rooms of its own. An **area of interest** (intresseområde) is
 organised around an interest rather than a room, so its spaces are usually
 rooms that belong to workshops. A **function group** is a group anyone can join
-that does a task for the makerspace as a whole.
+that does a task for the makerspace as a whole. A **course** (kursverksamhet,
+like the Saturday courses) is organised in semesters one enrols in as a whole
+and attends at will; its activities are the courses given.
+
+Each item in `semesters`:
+
+| Field     | Description |
+| --------- | ----------- |
+| `name`    | Bilingual, e.g. `{ "sv": "VT 2027", "en": "Spring 2027" }`. |
+| `start`, `end` | First and last day, `YYYY-MM-DD`. |
+| `price`   | The fee per participant in kronor; `0` when free; absent when the buyer sets it. |
+| `enrolmentOpen` | Whether members may enrol, in the app. |
 
 ### Activities
 
@@ -208,6 +220,7 @@ is made, can be edited in admin, and stays put when the name changes.
   "iconSize": 120,
   "workshop": "traverkstaden",
   "areasOfInterest": ["vinylskarning"],
+  "courses": ["lordagskurser"],
   "groups": ["trivselgruppen"]
 }
 ```
@@ -222,6 +235,7 @@ is made, can be edited in admin, and stays put when the name changes.
 | `iconSize`        | number    | Icon size in SVG user units, when set. |
 | `workshop`        | string    | `id` of the workshop the room belongs to. A room has at most one. |
 | `areasOfInterest` | string[]  | `id`s of areas of interest active in the room. |
+| `courses`         | string[]  | `id`s of courses held in the room. |
 | `groups`          | string[]  | `id`s of function groups using the room. |
 
 Every room is listed, including rooms nothing is linked to. The links in

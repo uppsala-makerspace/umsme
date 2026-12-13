@@ -140,3 +140,24 @@ test.describe('Workshop tabs', () => {
     await expect(page.getByRole('tab', { name: /^references/i, selected: true })).toBeVisible();
   });
 });
+
+test.describe('Courses', () => {
+  test('a course has its semesters: one is added, and a participant is added to the one under way', async ({ page }) => {
+    await openWorkshop(page, 'E2E kurser');
+    await openTab(page, /^semesters$/i);
+    // The semester under way: Pia's children, paid for.
+    const semester = page.getByRole('region').or(page.locator('section')).filter({ hasText: 'E2E termin' }).first();
+    await semester.getByRole('button', { name: 'Participants' }).click();
+    await expect(rows(page).filter({ hasText: 'Lilla Familj' })).toContainText('Paid');
+    await page.getByRole('combobox', { name: 'Add a participant' }).fill('Maja');
+    await page.getByRole('listbox').getByRole('option', { name: /Maja Medlem/ }).click();
+    await expect(rows(page).filter({ hasText: 'Maja Medlem' })).toContainText('Not paid');
+
+    await page.getByRole('button', { name: 'Add semester' }).click();
+    await page.getByRole('textbox', { name: 'Name (Swedish)', exact: true }).fill('E2E admintermin');
+    await page.getByRole('textbox', { name: 'First day', exact: true }).fill('2099-08-20');
+    await page.getByRole('textbox', { name: 'Last day', exact: true }).fill('2099-12-15');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText(/E2E admintermin/)).toBeVisible();
+  });
+});

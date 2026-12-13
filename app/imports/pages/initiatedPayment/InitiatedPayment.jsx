@@ -103,6 +103,15 @@ export default function InitiatedPayment({
                 {t("storePaidForEvent")}: {localized(purchase.event.name, i18n.language || "sv")}, {eventWhen(purchase.event, i18n.language || "sv")}
               </p>
             )}
+            {purchase.semesterFee && (
+              <p className="text-center text-gray-600 mt-0 mb-2">
+                {t("storePaidSemester", {
+                  semester: localized(purchase.semesterFee.semesterName, i18n.language || "sv"),
+                  course: localized(purchase.semesterFee.courseName, i18n.language || "sv") || "",
+                  names: purchase.semesterFee.participants.join(", "),
+                })}
+              </p>
+            )}
             {purchase.comment && (
               <p className="text-center text-gray-600 mt-0 mb-2">{t("purchaseComment", { comment: purchase.comment })}</p>
             )}

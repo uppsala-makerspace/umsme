@@ -198,16 +198,17 @@ describe('Activity rules', function () {
 
   describe('attendanceOpen', function () {
     const event = { registration: 'required', status: 'confirmed', start: zonedDate(2099, 2, 10, 18, 0) };
-    it('opens half an hour before the start and closes at midnight, Swedish time', function () {
-      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 17, 29)), false);
-      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 17, 30)), true);
+    it('is open all the day it starts, from midnight to midnight, Swedish time', function () {
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 9, 23, 59)), false);
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 0, 0)), true);
+      assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 8, 0)), true);
       assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 10, 23, 59)), true);
       assert.strictEqual(attendanceOpen(event, zonedDate(2099, 2, 11, 0, 0)), false);
     });
     it('is shut once closed, which the hosts may do after midnight too', function () {
       assert.strictEqual(attendanceOpen({ ...event, attendanceClosedAt: zonedDate(2099, 2, 10, 20) }, zonedDate(2099, 2, 10, 21)), false);
       assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 12, 9)), true);
-      assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 10, 17)), false);
+      assert.strictEqual(attendanceClosable(event, zonedDate(2099, 2, 9, 17)), false);
     });
     it('may be opened again once no longer recorded, closed or its day over', function () {
       const closed = { ...event, attendanceClosedAt: zonedDate(2099, 2, 11, 0, 11) };

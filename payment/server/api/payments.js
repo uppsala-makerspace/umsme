@@ -9,6 +9,7 @@ import { Members } from "/imports/common/collections/members";
 import { Memberships } from "/imports/common/collections/memberships";
 import { Messages } from "/imports/common/collections/messages";
 import { StoreItems } from "/imports/common/collections/storeItems";
+import { enrolmentsFromPayment } from "/imports/common/server/courses/courses";
 import { membershipFromPayment, memberStatus } from "/imports/common/lib/utils";
 import { findBestTemplate, messageData } from "/imports/common/lib/message";
 import { isEmailAllowed } from "/imports/common/server/emailGuard";
@@ -144,6 +145,17 @@ export async function processStorePurchase(payment, member, initiated) {
       `for ${payment.amount} kr — \`${initiated.itemCode}\`.` +
       (initiated.comment ? `\n${blockquote(initiated.comment)}` : ""),
   });
+
+  // A course semester's fee: the payment joined to each participant's
+  // enrolment, enrolling who was not (common/server/courses/courses.js).
+  // A failure here must not lose the payment, which is recorded already.
+  if (payment.courseSemesterId) {
+    try {
+      await enrolmentsFromPayment(payment);
+    } catch (err) {
+      console.error(`[Store] enrolments for payment ${payment._id} failed:`, err);
+    }
+  }
 
   await sendPurchaseReceipt(member, payment, item);
 

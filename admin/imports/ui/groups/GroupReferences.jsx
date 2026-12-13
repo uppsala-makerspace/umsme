@@ -31,7 +31,7 @@ export const GroupReferences = ({ references }) => {
   return (
     <>
       <TabToolbar note={referenceCount(references) ? 'While anything here, or a member, refers to it, the group can not be deleted.' : 'Nothing refers to this group.'} />
-      <ReferenceKind title={workshop && isAreaOfInterest(workshop) ? 'Steers the area of interest' : 'Steers the workshop'} items={workshop ? [workshop] : []}
+      <ReferenceKind title={workshop?.kind === 'course' ? 'Steers the course' : workshop && isAreaOfInterest(workshop) ? 'Steers the area of interest' : 'Steers the workshop'} items={workshop ? [workshop] : []}
         render={(w) => <Link href={workshopPath(w._id, 'references')}>{w.name?.sv}</Link>} />
       <ReferenceKind title="Responsibility groups" items={references.childGroups} render={groupLink} />
       <ReferenceKind title="Groups related to it" items={references.relatedGroups} render={groupLink} />

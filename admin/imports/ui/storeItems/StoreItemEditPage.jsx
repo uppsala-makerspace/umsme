@@ -24,7 +24,7 @@ export const StoreItemEditPage = ({ _id }) => {
   if (loading) return <Typography color="text.secondary">Loading…</Typography>;
   if (_id && !item) return <Typography color="text.secondary">There is no such store item.</Typography>;
 
-  const choices = workshops.map((w) => ({ _id: w._id, name: w.name?.sv || w._id, isArea: w.kind === 'areaOfInterest' }));
+  const choices = workshops.map((w) => ({ _id: w._id, name: w.name?.sv || w._id, isArea: w.kind === 'areaOfInterest', isCourse: w.kind === 'course' }));
 
   if (!_id) {
     return (

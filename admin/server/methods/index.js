@@ -14,6 +14,7 @@ import './expenseBudgets';
 import './accounting';
 import './groups';
 import './workshops';
+import './courses';
 import './activities';
 import './categories';
 import './spaces';

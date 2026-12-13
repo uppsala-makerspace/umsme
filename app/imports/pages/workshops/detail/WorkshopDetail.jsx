@@ -67,7 +67,8 @@ const GroupRow = ({ group, highlighted }) => {
 // `upcomingEventsMore` in the data says there are more events to come than
 // shown; `onLoadMore` fetches them, `loadingMore` while it does.
 // `tab` is the calendar's or the activities' tab, changed with `onTab`.
-const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, loadingMore, onLoadMore, tab, onTab }) => {
+// `semesters`, for a course: its semesters (CourseSemesters), above the calendar.
+const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, loadingMore, onLoadMore, tab, onTab, semesters = null }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
 
@@ -101,6 +102,7 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
     canSeeRevenue,
   } = data;
   const isAreaOfInterest = workshop.kind === "areaOfInterest";
+  const isCourse = workshop.kind === "course";
   const slackUrl = workshop.slackChannel
     ? getSlackChannelUrl(workshop.slackChannel, slackTeam, slackChannelIds)
     : undefined;
@@ -135,7 +137,7 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
           statuses render — an established workshop shows nothing, and the
           wrapper must not leave a gap behind. */}
       <div className="-mt-2 mb-2 flex flex-wrap gap-1 empty:hidden">
-        {isAreaOfInterest && <AreaOfInterestTag />}
+        {(isAreaOfInterest || isCourse) && <AreaOfInterestTag kind={isCourse ? "course" : "areaOfInterest"} />}
         <WorkshopStatusBadge status={workshop.status} />
       </div>
 
@@ -169,13 +171,15 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
         )}
       </SpaceMapSection>
 
+      {semesters}
+
       <WorkshopCalendar events={upcomingEvents} activities={activities} tab={tab} onTab={onTab}
         hasMore={upcomingEventsMore} loadingMore={loadingMore} onLoadMore={onLoadMore} />
 
       {certificates.length > 0 && (
         <section className="mb-6">
           <h3 className="text-lg mb-2 text-gray-700 border-b border-gray-200 pb-2">
-            {t(isAreaOfInterest ? "areaOfInterestCertificates" : "workshopCertificates")}
+            {t(isCourse ? "courseCertificates" : isAreaOfInterest ? "areaOfInterestCertificates" : "workshopCertificates")}
           </h3>
           <ul className="list-none p-0 m-0">
             {certificates.map((cert) => (
@@ -196,7 +200,7 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
       {group && (
         <section className="mb-6">
           <h3 className="text-lg mb-2 text-gray-700 border-b border-gray-200 pb-2">
-            {t(isAreaOfInterest ? "engageInAreaOfInterest" : "engageInWorkshop")}
+            {t(isCourse ? "engageInCourse" : isAreaOfInterest ? "engageInAreaOfInterest" : "engageInWorkshop")}
           </h3>
           <ul className="list-none p-0 m-0">
             <GroupRow group={group} highlighted />

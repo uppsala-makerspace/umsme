@@ -14,6 +14,7 @@ const STATE_TONES = {
   checkedIn: "bg-red-600 text-white",
   attended: "bg-green-100 text-green-800",
   queued: "bg-amber-100 text-amber-800",
+  enrolled: "bg-teal-50 text-teal-800",
 };
 
 /** A member's registration state as a small pill. */
@@ -34,7 +35,7 @@ const at = (date, lang) => eventWhen({ start: date, end: date }, lang).replace(/
  * registration, and what one may do: sign up (with the information asked
  * for), take a free seat from the queue, check in, withdraw.
  */
-const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, onTakeSeat, onCheckIn }) => {
+const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, onTakeSeat, onCheckIn, onRegisterFor, onWithdrawFor }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const [info, setInfo] = useState("");
@@ -43,7 +44,10 @@ const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, on
   const pending = mine && ["approved", "checkedIn", "queued"].includes(mine.state);
   const full = seatsLeft === 0;
   const certificateMissing = !!registration.certificate && !registration.certificate.held;
-  const blocked = certificateMissing || registration.member === false || !!registration.registerAgainAt;
+  // At an event of a course, only the semester's participants sign up.
+  const course = registration.course || null;
+  const notEnrolled = !!course && !course.enrolled;
+  const blocked = certificateMissing || registration.member === false || !!registration.registerAgainAt || notEnrolled;
   return (
     <Card
       title={t(registration.required ? "registrationRequired" : "registrationOptional")} kind="event"
@@ -86,6 +90,14 @@ const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, on
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); onRegister(info); }}>
             {/* Why one may not sign up, above the greyed-out button. */}
+            {notEnrolled && (
+              <p className="m-0 mb-3 text-sm">
+                {t("registrationCourseOnly")}{" "}
+                <Link to={`/workshops/${course._id}`} className="text-brand-green font-semibold no-underline hover:underline">
+                  {t("registrationCourseSemesters")}
+                </Link>
+              </p>
+            )}
             {certificateMissing && (
               <p className="m-0 mb-3 text-sm">
                 {t("registrationLacksCertificate")}{" "}
@@ -123,6 +135,33 @@ const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, on
           {t(mine.state === "queued" ? "registrationLeaveQueue" : "registrationWithdraw")}
         </button>
       )}
+      {/* The payer of a family signs up its members enrolled in the semester:
+          children who do not log in themselves. */}
+      {course?.family?.length > 0 && (
+        <div className="mt-4 pt-3 border-t border-gray-100">
+          <h4 className="m-0 mb-1 text-sm font-semibold text-gray-700">{t("registrationFamily")}</h4>
+          <ul className="list-none p-0 m-0">
+            {course.family.map((f) => (
+              <li key={f.memberId} className="flex items-center gap-2 py-1">
+                <span className="flex-1 min-w-0">{f.name}</span>
+                {f.mine && <StatePill state={f.mine.state} />}
+                {!f.mine && open && !(full && !registration.queueAllowed) && (
+                  <button type="button" disabled={busy} onClick={() => onRegisterFor(f.memberId)}
+                    className="text-xs rounded-full py-1 px-3 border bg-white cursor-pointer border-brand-green text-brand-green">
+                    {t(full ? "registrationJoinQueue" : "registrationSignUp")}
+                  </button>
+                )}
+                {f.canWithdraw && (
+                  <button type="button" disabled={busy} onClick={() => onWithdrawFor(f.memberId)}
+                    className="bg-transparent border-none p-0 text-xs text-red-700 underline cursor-pointer">
+                    {t("registrationWithdraw")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 };
@@ -135,6 +174,9 @@ RegistrationBox.propTypes = {
   onWithdraw: PropTypes.func,
   onTakeSeat: PropTypes.func,
   onCheckIn: PropTypes.func,
+  /** At an event of a course: sign up, or withdraw, a member of one's family (memberId). */
+  onRegisterFor: PropTypes.func,
+  onWithdrawFor: PropTypes.func,
 };
 
 export default RegistrationBox;

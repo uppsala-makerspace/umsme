@@ -42,6 +42,7 @@ export default () => {
         payment={data?.payment}
         item={data?.item}
         event={data?.event}
+        semesterFee={data?.semesterFee || null}
         memberName={data?.memberName}
       />
     </Layout>

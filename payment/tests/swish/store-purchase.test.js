@@ -10,6 +10,8 @@ import assert from 'assert';
 import { Payments } from '/imports/common/collections/payments';
 import { Memberships } from '/imports/common/collections/memberships';
 import { initiatedPayments } from '/imports/common/collections/initiatedPayments';
+import { Semesters } from '/imports/common/collections/semesters';
+import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import {
   postCallback,
   clearTestData,
@@ -79,6 +81,30 @@ describe('Webshop purchase callbacks', function () {
 
     const payment = await Payments.findOneAsync({ member: memberId });
     assert.strictEqual(payment.eventId, 'event-ws-009');
+  });
+
+  it('WS-010: a semester fee carries whom it pays for, and joins their enrolments', async function () {
+    const parentId = await createTestMember({ family: true });
+    const childId = await createTestMember({ infamily: parentId });
+    const otherChildId = await createTestMember({ infamily: parentId });
+    const item = await createTestStoreItem({ code: 'termin', price: 300 });
+    const semesterId = await Semesters.insertAsync({
+      courseId: 'course-ws-010', name: { sv: 'VT' }, start: new Date(Date.now() - 86400000), end: new Date(Date.now() + 90 * 86400000),
+      storeItemId: item._id, enrolmentOpen: true, createdAt: new Date(),
+    });
+    // One enrolled already, unpaid; the other not yet: paying enrols them.
+    const enrolled = await CourseEnrolments.insertAsync({ semesterId, courseId: 'course-ws-010', memberId: childId, enrolledAt: new Date() });
+    const swishId = 'ws-010-' + Date.now();
+    await createInitiatedPurchase(parentId, swishId, item, { amount: 600, courseSemesterId: semesterId, participantIds: [childId, otherChildId] });
+
+    await postCallback(paidBody(swishId, 600));
+
+    const payment = await Payments.findOneAsync({ member: parentId });
+    assert.strictEqual(payment.courseSemesterId, semesterId);
+    assert.deepStrictEqual(payment.participantIds, [childId, otherChildId]);
+    assert.strictEqual((await CourseEnrolments.findOneAsync(enrolled)).paymentId, payment._id);
+    const added = await CourseEnrolments.findOneAsync({ semesterId, memberId: otherChildId });
+    assert.strictEqual(added.paymentId, payment._id);
   });
 
   it('WS-003: omits comment rather than storing an empty one', async function () {

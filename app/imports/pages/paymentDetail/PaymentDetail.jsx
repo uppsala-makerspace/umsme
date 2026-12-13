@@ -11,7 +11,7 @@ import { eventWhen } from "../activities/components/format";
  * The landing page for one webshop purchase — the counterpart to
  * membershipDetail, which a membership payment keeps using.
  */
-const PaymentDetail = ({ loading, error, payment, item, event = null, memberName }) => {
+const PaymentDetail = ({ loading, error, payment, item, event = null, semesterFee = null, memberName }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
 
@@ -84,6 +84,16 @@ const PaymentDetail = ({ loading, error, payment, item, event = null, memberName
             <span className="font-semibold">{t("storePaidForEvent")}:</span>{" "}
             <Link to={`/events/${event._id}`} className="text-brand-green no-underline hover:underline">
               {localized(event.name, lang)}, {eventWhen(event, lang)}
+            </Link>
+          </div>
+        )}
+        {semesterFee && (
+          <div>
+            <Link to={`/workshops/${semesterFee.courseId}`} className="text-brand-green no-underline hover:underline">
+              {t("storePaidSemester", {
+                semester: localized(semesterFee.semesterName, lang), course: localized(semesterFee.courseName, lang) || "",
+                names: semesterFee.participants.join(", "),
+              })}
             </Link>
           </div>
         )}

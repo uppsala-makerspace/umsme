@@ -15,13 +15,14 @@ export const makeStoreItem = ({ createdAt = new Date(), status = 'available', ..
  * A settled Swish purchase of `item` by `member`, as the payment app records
  * one: the payment carries the item and its code.
  */
-export const makePurchase = (member, item, { at = new Date(), amount = item.price, eventId, comment } = {}) =>
+export const makePurchase = (member, item, { at = new Date(), amount = item.price, eventId, comment, courseSemesterId, participantIds } = {}) =>
   Payments.insertAsync({
     hash: randomHex(), type: 'swish', amount, date: at,
     name: member.name, ...(member.mobile ? { mobile: member.mobile } : {}), member: member._id,
     externalId: randomHex(32).toUpperCase(), message: `ws:${item.code} ${member.name}`.substring(0, 50),
     storeItem: item._id, itemCode: item.code,
     ...(eventId ? { eventId } : {}), ...(comment ? { comment } : {}),
+    ...(courseSemesterId ? { courseSemesterId, participantIds } : {}),
   });
 
 /**

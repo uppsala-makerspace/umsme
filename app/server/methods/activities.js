@@ -52,6 +52,8 @@ import {
   createEvent, updateEvent, removeEvent, setEventImage, removeEventImage,
 } from "/imports/common/server/activities/events";
 import { findMemberForUser, isActiveMember, hasPaidMembership } from "./utils";
+import { CourseEnrolments } from "/imports/common/collections/courseEnrolments";
+import { courseIdOfEvent, semesterOfEvent, enrolChoices } from "/imports/common/server/courses/courses";
 import { zonedDayAt } from "/imports/common/lib/days";
 
 /**
@@ -195,11 +197,19 @@ const names = async (collection, ids) => {
   return new Map(docs.map((d) => [d._id, d.name]));
 };
 
+/** The workshops' kinds, by id: workshop, area of interest or course. */
+const kinds = async (ids) => {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const docs = unique.length ? await Workshops.find({ _id: { $in: unique } }, { fields: { kind: 1 } }).fetchAsync() : [];
+  return new Map(docs.map((d) => [d._id, d.kind || "workshop"]));
+};
+
 /** Names of what activities and events refer to, looked up once for a list. */
 const lookups = async (docs) => ({
   groups: await names(Groups, docs.map((d) => d.groupId)),
   categories: await names(Categories, docs.map((d) => d.categoryId)),
   workshops: await names(Workshops, docs.map((d) => d.workshopId)),
+  workshopKinds: await kinds(docs.map((d) => d.workshopId)),
   spaces: await names(Spaces, docs.map((d) => d.spaceId)),
   certificates: await names(Certificates, docs.flatMap((d) => [d.requiredCertificateId, d.targetCertificateId])),
 });
@@ -215,6 +225,7 @@ const described = (doc, lookup) => ({
   language: doc.language || null,
   workshopId: doc.workshopId || null,
   workshopName: lookup.workshops.get(doc.workshopId) || null,
+  workshopKind: lookup.workshopKinds.get(doc.workshopId) || null,
   spaceName: lookup.spaces.get(doc.spaceId) || null,
   slackChannel: doc.slackChannel || null,
   contactEmail: doc.contactEmail || null,
@@ -319,7 +330,56 @@ const registrationView = async (event, activity, who, now = new Date()) => {
     canCheckIn: !!mine && mayCheckIn(mine, resolved, now),
     // Gave up a seat a moment ago: may sign up again from then.
     registerAgainAt: registerAgainAt(mine, now),
+    // An event of a course: only the semester's participants sign up, and the
+    // payer of a family signs up its members enrolled (courseRegistration).
+    course: await courseRegistration(event, activity, resolved, member, now),
   };
+};
+
+/**
+ * At an event of a course: the course, the semester it falls in, whether the
+ * member is enrolled in it, and the members of their family enrolled, whom
+ * they may sign up as its payer, each with their registration and what may be
+ * done with it. Null for an event of no course.
+ */
+const courseRegistration = async (event, activity, resolved, member, now) => {
+  const courseId = await courseIdOfEvent(resolved, activity);
+  if (!courseId) return null;
+  const semester = await semesterOfEvent(courseId, event.start);
+  const enrolledIds = semester
+    ? new Set((await CourseEnrolments.find({ semesterId: semester._id }, { fields: { memberId: 1 } }).fetchAsync()).map((e) => e.memberId))
+    : new Set();
+  const family = (await enrolChoices(member)).filter((m) => m._id !== member._id && enrolledIds.has(m._id));
+  const registrations = new Map((await EventRegistrations.find(
+    { eventId: event._id, memberId: { $in: family.map((m) => m._id) } },
+  ).fetchAsync()).map((r) => [r.memberId, r]));
+  return {
+    _id: courseId,
+    semester: semester ? { _id: semester._id, name: semester.name } : null,
+    enrolled: enrolledIds.has(member._id),
+    family: family.map((m) => {
+      const theirs = registrations.get(m._id);
+      return {
+        memberId: m._id, name: m.name,
+        mine: theirs ? { state: theirs.state } : null,
+        canWithdraw: !!theirs && mayWithdraw(theirs, resolved, now),
+      };
+    }),
+  };
+};
+
+/**
+ * Whom the caller signs up or withdraws: themselves, or, at an event of a
+ * course, a member of the family they pay for who is enrolled in the semester
+ * (register and withdraw check the enrolment).
+ */
+const signUpFor = async (who, eventId, memberId) => {
+  if (!memberId || memberId === who.member._id) return who.member._id;
+  const event = await getEvent(eventId);
+  const activity = event.activityId ? await Activities.findOneAsync(event.activityId) : null;
+  if (!(await courseIdOfEvent(resolveEvent(event, activity), activity))) refuse();
+  if (!(await enrolChoices(who.member)).some((m) => m._id === memberId)) refuse();
+  return memberId;
 };
 
 /**
@@ -329,6 +389,23 @@ const registrationView = async (event, activity, who, now = new Date()) => {
 const mayRecordAttendance = async (event, who) => who.adminish
   || (event.hostMemberIds || []).includes(who.member._id)
   || (await accessToEvent(who, event)).book;
+
+/**
+ * At an event of a course, the semester's participants who have not signed up
+ * or been marked as come join the participants, as `enrolled`.
+ */
+const withSemester = async (participants, semester) => {
+  if (!semester) return participants;
+  const listed = new Set(participants.map((p) => p.memberId));
+  const enrolled = (await CourseEnrolments.find({ semesterId: semester._id }, { fields: { memberId: 1 } }).fetchAsync())
+    .map((e) => e.memberId).filter((id) => !listed.has(id));
+  const names = new Map((await Members.find({ _id: { $in: enrolled } }, { fields: { name: 1 } }).fetchAsync()).map((m) => [m._id, m.name]));
+  return [
+    ...participants,
+    ...enrolled.map((memberId) => ({ memberId, name: names.get(memberId) || "", state: "enrolled", info: "" }))
+      .sort((a, b) => a.name.localeCompare(b.name, "sv")),
+  ];
+};
 
 /** The participants, each with whether they have paid for the event in the web shop. */
 const withPaid = (participants, payers) => {
@@ -568,14 +645,17 @@ Meteor.methods({
     const access = await accessToEvent(who, event);
     const keepsAttendance = await mayRecordAttendance(event, who);
     const hostsCanSee = keepsAttendance || access.book;
-    const resolved = resolveEvent(event, activity);
+    // An event of a course keeps attendance from the semester's participants (tracksAttendance).
+    const courseId = await courseIdOfEvent(resolveEvent(event, activity), activity);
+    const resolved = courseId ? { ...resolveEvent(event, activity), courseId } : resolveEvent(event, activity);
+    const semester = courseId ? await semesterOfEvent(courseId, event.start) : null;
     const payers = hostsCanSee ? await eventPayers(event._id) : [];
     return {
       event: view,
       hosts: hosts.map((m) => ({ _id: m._id, name: m.name })),
       registration: await registrationView(event, activity, who),
       // The participants, for the event's hosts and those who may change it.
-      participants: hostsCanSee ? withPaid(await participantsView(event, resolved), payers) : null,
+      participants: hostsCanSee ? withPaid(await withSemester(await participantsView(event, resolved), semester), payers) : null,
       // Those who paid for it in the web shop without being among the participants.
       otherPayers: hostsCanSee ? otherPayersOf(payers, await EventRegistrations.find(
         { eventId: event._id, state: { $nin: ["withdrawn", "cancelled"] } }, { fields: { memberId: 1 } },
@@ -592,6 +672,8 @@ Meteor.methods({
           // No longer recorded (closed, or its day over): it may be opened again to correct it.
           reopenable: attendanceReopenable(resolved),
           searchByName: who.adminish,
+          // An event of a course: its participants are the semester's, none is added.
+          course: courseId ? { semester: semester ? { _id: semester._id, name: semester.name } : null } : null,
         }
         : null,
       // For those who see the participants: the certificate the event gives.
@@ -711,18 +793,21 @@ Meteor.methods({
   },
 
   /** Sign up: a seat, or the queue (see register in common/server/activities/registrations.js). */
-  "events.register": async (eventId, info) => {
+  /** Sign up for an event: oneself, or at an event of a course a member of one's family (signUpFor). */
+  "events.register": async (eventId, info, memberId) => {
     check(eventId, String);
     check(info, Match.Maybe(String));
+    check(memberId, Match.Maybe(String));
     const who = await caller();
     await requireMaySignUp(who);
-    return register(eventId, who.member._id, { info: info || "", userId: Meteor.userId() });
+    return register(eventId, await signUpFor(who, eventId, memberId), { info: info || "", userId: Meteor.userId() });
   },
 
-  "events.withdraw": async (eventId) => {
+  "events.withdraw": async (eventId, memberId) => {
     check(eventId, String);
+    check(memberId, Match.Maybe(String));
     const who = await caller();
-    await withdraw(eventId, who.member._id, { userId: Meteor.userId() });
+    await withdraw(eventId, await signUpFor(who, eventId, memberId), { userId: Meteor.userId() });
   },
 
   /** Take a seat that has become free, from the queue: the first to do so has it. */

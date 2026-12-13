@@ -18,5 +18,6 @@ import './groups';
 import './workshops';
 import './store';
 import './activities';
+import './courses';
 import './impersonation';
 import './emails';

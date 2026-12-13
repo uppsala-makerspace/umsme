@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
@@ -41,6 +42,9 @@ const StoreItem = ({
   const [accepted, setAccepted] = useState(false);
   // The event chosen; undefined until the buyer chooses, which is then the default below.
   const [chosenEvent, setChosenEvent] = useState(undefined);
+  // A course semester's fee: whom it pays for; undefined until the buyer
+  // chooses, the enrolled who have not paid by default.
+  const [chosenParticipants, setChosenParticipants] = useState(undefined);
 
   if (loading) {
     return (
@@ -72,7 +76,13 @@ const StoreItem = ({
   const defaultEvent = events.find((e) => e._id === eventId)?._id || (todays.length === 1 ? todays[0]._id : "");
   const forEvent = chosenEvent === undefined ? defaultEvent : chosenEvent;
   const paidAlready = events.find((e) => e._id === forEvent)?.paid;
-  const canSubmit = item.canBuy && amountOk && commentOk && accepted && !isPaying;
+  // A course semester's fee is paid per participant chosen.
+  const semester = item.semester || null;
+  const participants = item.participants || [];
+  const payFor = chosenParticipants ?? participants.filter((p) => p.enrolled && !p.paid).map((p) => p._id);
+  const togglePayFor = (id) => setChosenParticipants(payFor.includes(id) ? payFor.filter((x) => x !== id) : [...payFor, id]);
+  const participantsOk = !semester || payFor.length > 0;
+  const canSubmit = item.canBuy && amountOk && commentOk && participantsOk && accepted && !isPaying;
 
   const bounds = [
     item.minPrice !== null ? `${t("storeMin")} ${item.minPrice} kr` : null,
@@ -134,6 +144,39 @@ const StoreItem = ({
                 <p className="text-sm text-red-600 mt-1">{t("storeAmountInvalid")}</p>
               )}
             </div>
+          )}
+
+          {semester && (
+            <fieldset className="border-0 p-0 m-0">
+              <legend className="font-semibold mb-1">
+                {t("storePayFor", { semester: localized(semester.name, lang), course: localized(semester.course?.name, lang) || "" })}
+              </legend>
+              {participants.map((p) => {
+                const payable = p.enrolled && !p.paid;
+                return (
+                  <label key={p._id} className={`flex items-center gap-2 py-1 ${payable ? "cursor-pointer" : "text-gray-400"}`}>
+                    <input type="checkbox" className="w-4 h-4 accent-brand-green" disabled={!payable}
+                      checked={payable && payFor.includes(p._id)} onChange={() => togglePayFor(p._id)} />
+                    <span className="flex-1">{p.name}</span>
+                    {!p.enrolled && <span className="text-xs font-semibold">{t("storeNotEnrolled")}</span>}
+                    {p.enrolled && p.paid && <span className="text-xs font-semibold">{t("coursePaid")}</span>}
+                  </label>
+                );
+              })}
+              {!participants.some((p) => p.enrolled && !p.paid) && (
+                <p className="m-0 mt-1 text-sm text-gray-700">
+                  {t("storePayForEnrolFirst")}
+                  {semester.course?._id && (
+                    <> <Link to={`/workshops/${semester.course._id}`} className="text-brand-green font-semibold">{localized(semester.course.name, lang)}</Link></>
+                  )}
+                </p>
+              )}
+              {!buyerSetsAmount && payFor.length > 0 && (
+                <p className="m-0 mt-1 text-sm font-semibold">
+                  {t("storePayForTotal", { count: payFor.length, price: item.price, total: item.price * payFor.length })}
+                </p>
+              )}
+            </fieldset>
           )}
 
           {events.length > 0 && (
@@ -230,6 +273,7 @@ const StoreItem = ({
                 amount: buyerSetsAmount ? numericAmount : undefined,
                 comment: comment.trim() || undefined,
                 eventId: forEvent || undefined,
+                ...(semester ? { semesterId: semester._id, participantIds: payFor } : {}),
               })
             }
           >

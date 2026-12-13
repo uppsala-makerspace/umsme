@@ -36,18 +36,21 @@ const TABS = [['details', 'Details'], ['image', 'Image'], ['references', 'Refere
  *           categoryOptions?: Array<{ value, label }>,
  *           details?: object,
  *           imageUrl?: string, onUploadImage?: (file) => void, onRemoveImage?: () => void,
- *           uploading?: boolean, onDelete?: () => void, tab?: string, onTab?: (tab) => void }} props
+ *           uploading?: boolean, onDelete?: () => void, tab?: string, onTab?: (tab) => void, semesters?: node }} props
  *   `groups` are the steering groups; `details` is about the saved workshop, as workshops.details returns it.
  */
 export const WorkshopForm = ({
   isNew, workshop, values, onChange, onSave, busy = false, error, notice, groups, spaceOptions,
   categoryOptions = [], details, imageUrl, onUploadImage, onRemoveImage, uploading = false, onDelete, tab = 'details', onTab,
+  semesters = null,
 }) => {
-  const shown = TABS.some(([t]) => t === tab) ? tab : 'details';
+  // A course has its semesters (CourseSemesters, given as `semesters`).
+  const tabs = workshop?.kind === 'course' ? [...TABS, ['semesters', 'Semesters']] : TABS;
+  const shown = tabs.some(([t]) => t === tab) ? tab : 'details';
   const [confirming, setConfirming] = useState(false);
   const text = (name) => ({ value: values[name], onChange: (e) => onChange(name, e.target.value) });
   const area = isAreaOfInterest(workshop);
-  const noun = area ? 'area of interest' : 'workshop';
+  const noun = workshop?.kind === 'course' ? 'course' : area ? 'area of interest' : 'workshop';
   const title = [workshop?.name?.sv, workshop?.name?.en].filter(Boolean).join(' / ');
   const savedGroup = groups.find((g) => g._id === workshop?.groupId) || null;
   const completeness = workshop && details
@@ -89,8 +92,8 @@ export const WorkshopForm = ({
       </Stack>
       <Box sx={{ mb: 2 }}>
         <TextField label="Steering group" select fullWidth slotProps={native} {...text('groupId')}
-          helperText={values.kind === 'areaOfInterest'
-            ? 'Runs the area of interest; it needs at least one active member.'
+          helperText={values.kind === 'areaOfInterest' || values.kind === 'course'
+            ? `Runs the ${values.kind === 'course' ? 'course' : 'area of interest'}; it needs at least one active member.`
             : 'Cares for the workshop; it needs at least two active members.'}>
           <option value="">(No steering group)</option>
           {groups.map((g) => <option key={g._id} value={g._id}>{g.name?.sv || g._id}</option>)}
@@ -163,7 +166,7 @@ export const WorkshopForm = ({
       {isNew ? <Box sx={{ maxWidth: FORM_WIDTH }}>{form}</Box> : (
         <>
           <PageTabs
-            tabs={TABS.map(([value, label]) => ({ value, label, count: value === 'references' ? referenceCount(details) : undefined }))}
+            tabs={tabs.map(([value, label]) => ({ value, label, count: value === 'references' ? referenceCount(details) : undefined }))}
             value={shown} onChange={onTab} href={(t) => workshopPath(workshop._id, t)} />
           <TabPanel value="details" shown={shown} label="Details" form>{form}</TabPanel>
           <TabPanel value="image" shown={shown} label="Image" form>
@@ -178,6 +181,9 @@ export const WorkshopForm = ({
           <TabPanel value="references" shown={shown} label="References">
             <WorkshopReferences details={details} noun={noun} />
           </TabPanel>
+          {workshop?.kind === 'course' && (
+            <TabPanel value="semesters" shown={shown} label="Semesters">{semesters}</TabPanel>
+          )}
         </>
       )}
 

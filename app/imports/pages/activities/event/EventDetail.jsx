@@ -9,16 +9,17 @@ import Markdown from "../../../components/Markdown";
 import { localized } from "/imports/common/lib/groupRules";
 import Facts from "../components/Facts";
 import Card from "../components/Card";
+import BelongsTo from "../components/BelongsTo";
 import RegistrationBox from "../components/RegistrationBox";
 import ParticipantList from "../components/ParticipantList";
 import PaymentBox from "../components/PaymentBox";
 import { eventWhen } from "../components/format";
 import { icsDataUrl } from "../components/ics";
 
-/** One event: when, what, who hosts it, and the activity it is of. */
+/** One event: when, what, who hosts it, and the activity and workshop it belongs to. */
 const EventDetail = ({
   loading, error, data, slackTeam, slackChannelIds,
-  busy, actionError, onCertify, onFindMembers, onAddAttendee, onRegister, onWithdraw, onTakeSeat, onCheckIn, onAttended, onCloseAttendance, onReopenAttendance,
+  busy, actionError, onCertify, onFindMembers, onAddAttendee, onRegister, onWithdraw, onRegisterFor, onWithdrawFor, onTakeSeat, onCheckIn, onAttended, onCloseAttendance, onReopenAttendance,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
@@ -77,6 +78,7 @@ const EventDetail = ({
         <RegistrationBox
           registration={data.registration} busy={busy} error={actionError}
           onRegister={onRegister} onWithdraw={onWithdraw} onTakeSeat={onTakeSeat} onCheckIn={onCheckIn}
+          onRegisterFor={onRegisterFor} onWithdrawFor={onWithdrawFor}
         />
       )}
       {localized(event.description, lang) && (
@@ -95,14 +97,7 @@ const EventDetail = ({
         onCertify={onCertify} onFindMembers={onFindMembers} onAddAttendee={onAddAttendee}
         onAttended={onAttended} onClose={onCloseAttendance} onReopen={onReopenAttendance}
       />
-      {event.activityId && activityName && (
-        <Card title={t("eventOf")} kind="activity">
-          <Link to={`/activities/${event.activityId}`} className="flex justify-between items-center no-underline text-inherit">
-            <span className="font-semibold leading-snug">{localized(activityName, lang)}</span>
-            <span className="text-gray-400 text-xl ml-2">&rarr;</span>
-          </Link>
-        </Card>
-      )}
+      <BelongsTo item={event} activity={event.activityId && activityName ? { _id: event.activityId, name: activityName } : null} />
     </MainContent>
   );
 };
@@ -115,6 +110,8 @@ EventDetail.propTypes = {
   onAddAttendee: PropTypes.func,
   onRegister: PropTypes.func,
   onWithdraw: PropTypes.func,
+  onRegisterFor: PropTypes.func,
+  onWithdrawFor: PropTypes.func,
   onTakeSeat: PropTypes.func,
   onCheckIn: PropTypes.func,
   onAttended: PropTypes.func,

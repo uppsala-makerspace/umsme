@@ -101,8 +101,8 @@ export const StoreItemForm = ({
       )}
       <Box sx={{ mb: 2 }}>
         <ChipSelect
-          label="Workshops / areas of interest"
-          options={workshops.map((w) => ({ value: w._id, label: w.name, group: w.isArea ? 'Areas of interest' : 'Workshops' }))}
+          label="Workshops / areas of interest / courses"
+          options={workshops.map((w) => ({ value: w._id, label: w.name, group: w.isCourse ? 'Courses' : w.isArea ? 'Areas of interest' : 'Workshops' }))}
           value={values.workshopIds}
           onChange={(ids) => onChange('workshopIds', ids)}
           helperText="Their steering groups see this item's sales in the app. An item can belong to several; each then sees all of its sales."

@@ -36,8 +36,6 @@ const Facts = ({ item, kind, prices, slackTeam, slackChannelIds }) => {
       : t("activityAssociation")],
     item.categoryName && [t("activityFieldCategory"), localized(item.categoryName, lang)],
     item.language && [t("activityFieldLanguage"), t(LANGUAGE_KEYS[item.language])],
-    item.workshopId && [t("activityFactWorkshop"),
-      <Link to={`/workshops/${item.workshopId}`} className="text-brand-green no-underline hover:underline">{localized(item.workshopName, lang)}</Link>],
     item.spaceName && [t("activityFieldSpace"), localized(item.spaceName, lang)],
     item.durationMinutes && [t("activityFactDuration"), t("activityDuration", { minutes: item.durationMinutes })],
     [t("activityFactCost"), costText(prices, t)],

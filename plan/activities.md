@@ -245,11 +245,18 @@ Oberoende av om incheckning är påslagen.
 
 1. Vid eller efter eventet registrerar en host vem som var där:
    `approved`/`checkedIn` → `attended`. Alla eventets hosts får göra det.
+   Närvaron kan tas hela dagen eventet startar, från midnatt, så att den som
+   kommer på morgonen kan checkas in på dagens alla aktiviteter.
 2. När närvaroregistreringen stängs blir de som fortfarande står som
    `approved` eller `checkedIn` → `noShow`.
 3. Stängs närvaron aldrig lämnas tillstånden som de är och eventet flaggas för
    hosts. Ingen automatisk `noShow` — en glömsk host ska inte tillskriva andra
    ett uteblivande.
+4. **Kurstillfällen** (aktiviteter i en kursverksamhet, se
+   docs/groups-and-workshops.md, "Courses") tar närvaro från terminens
+   deltagare även utan anmälan: deltagaren markeras som kommen utan att ha
+   anmält sig (en rad med `roster: true`, utan plats), och "Ångra" tar bort
+   raden. Bara terminsdeltagare kan anmäla sig, markeras eller läggas till.
 
 ### Inställt event
 

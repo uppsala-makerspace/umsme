@@ -1,3 +1,4 @@
+import { paidSemesterSummary } from "/imports/common/server/courses/courses";
 import { Meteor } from "meteor/meteor";
 import { randomUUID } from "crypto";
 import { getSwishClient } from "./swish-client.js";
@@ -202,6 +203,8 @@ Meteor.methods({
         item,
         comment: payment.comment || null,
         event: payment.eventId ? await paidEventSummary(payment.eventId) : null,
+        // A course semester's fee: the semester and whom it paid for.
+        semesterFee: await paidSemesterSummary(payment),
       } : {}),
       createdAt: payment.createdAt,
       resolvedAt: payment.resolvedAt,

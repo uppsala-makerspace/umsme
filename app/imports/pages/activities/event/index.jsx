@@ -65,6 +65,8 @@ export default () => {
         busy={busy} actionError={actionError}
         onRegister={(info) => act("events.register", info)}
         onWithdraw={() => act("events.withdraw")}
+        onRegisterFor={(memberId) => act("events.register", "", memberId)}
+        onWithdrawFor={(memberId) => act("events.withdraw", memberId)}
         onTakeSeat={() => act("events.takeSeat")}
         onCheckIn={() => act("events.checkIn")}
         onAttended={(memberId, attended) => act("events.markAttended", memberId, attended)}

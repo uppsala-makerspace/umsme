@@ -97,8 +97,8 @@ test.describe('Activities', () => {
 
     await expect(page.getByRole('heading', { name: WHEEL })).toBeVisible();
     await expect(page.getByText(/17:00–19:00/)).toBeVisible();
-    await expect(page.getByRole('heading', { name: en.eventOf })).toBeVisible();
-    await expect(page.getByRole('link', { name: new RegExp(WHEEL) })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en.activityBelongsTo })).toBeVisible();
+    await expect(page.getByRole('link', { name: `${en.eventFieldActivity} ${WHEEL}` })).toBeVisible();
   });
 
   test('a member of the steering group adds a free-standing event of the group', async ({ page }) => {
@@ -176,7 +176,9 @@ test.describe('Activities', () => {
     await page.getByRole('button', { name: /^Activities \(\d+\)$/ }).click();
     await page.getByRole('link', { name: new RegExp(`${GLAZING} \\d+ planned events?`) }).click();
     await expect(page.getByRole('heading', { name: GLAZING })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Ceramics workshop' })).toBeVisible();
+    // What it belongs to, in a card of its own.
+    await expect(page.getByRole('heading', { name: en.activityBelongsTo })).toBeVisible();
+    await expect(page.getByRole('link', { name: `${en.activityFactWorkshop} Ceramics workshop` })).toBeVisible();
     // Its form says where an empty workshop field puts it.
     await page.getByRole('link', { name: en.edit }).click();
     const workshop = page.getByLabel(en.activityFieldWorkshop);

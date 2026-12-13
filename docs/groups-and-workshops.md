@@ -29,9 +29,51 @@ is missing.
 Both have a status: **forming** (blivande), **on trial** (på prov),
 **established** (etablerad) or **decommissioned** (avvecklad).
 
-In the app, the Workshops tab switches between **Verkstäder** and
-**Intresseområden**. On the map, an area of interest is listed in the popups of
-the rooms it uses. A room's workshop is still the main entry there.
+In the app, the Workshops tab switches between **Verkstäder**,
+**Intresseområden** and **Kurser**. On the map, an area of interest or a course
+is listed in the popups of the rooms it uses. A room's workshop is still the
+main entry there.
+
+## Courses
+
+A **course** (kursverksamhet, `kind: "course"`, like the Saturday courses) is
+the third kind, with the requirements of an area of interest: a steering group
+of one, a free name. Its activities, through its steering group or naming it,
+are the courses given. What sets it apart is the **semester** (termin,
+`semesters`): one enrols in the course for a semester as a whole and comes to
+the courses at will (`common/server/courses/courses.js`, rules in
+`common/lib/courseRules.js`).
+
+- **Semesters.** The course's steering group adds and changes them in the app
+  (on the course's page), admin and board in admin (the course's Semesters
+  tab): name, first and last day, the web shop item its fee is paid with (none:
+  free), and whether it takes enrolments. One with enrolments is not removed.
+- **Enrolling is apart from paying** (`courseEnrolments`). A member enrols
+  themselves and, as a family's payer, its members (often children added by
+  name, see auth-and-roles.md §9) on the course's page, without paying; the
+  participant or their family must be a member. The fee is paid in the web
+  shop, per participant: the item's page offers those enrolled and unpaid,
+  `price × their number`; when the payment comes in it is joined to their
+  enrolments (`enrolmentsFromPayment`), enrolling one who was not. Unpaid
+  stops nothing: one who cannot afford it goes anyway, and the steering group
+  or admin may **waive the fee**, which only they see (`feeStatus`).
+- **The semester's participants.** The steering group's page for a semester
+  (app: `/workshops/:id/semesters/:semesterId`; admin: the Semesters tab) lists
+  them with who enrolled them, the fee's status (paid, unpaid, waived), how many
+  of the semester's events so far they came to, a filter for the unpaid, and
+  adding, removing and waiving.
+- **Events of a course.** An event whose workshop (its own or its group's) is a
+  course keeps attendance from the semester it falls in (`tracksAttendance`):
+  its participants are the semester's, marked as come by its hosts as at any
+  event, without signing up (a row `roster: true`, holding no seat). Only the
+  semester's participants sign up (registration `optional`/`required`, with
+  seats, still applies, say for cooking with eight places), are marked or are
+  added (`not-enrolled` otherwise); a family's payer signs up its members
+  enrolled, for children who do not log in. Closing the attendance makes
+  no-shows of those who signed up and did not come, never of the participants
+  who did not sign up.
+- **The website** gets courses under their own kind, with `semesters` (see
+  public-api.md).
 
 ## The three group types
 

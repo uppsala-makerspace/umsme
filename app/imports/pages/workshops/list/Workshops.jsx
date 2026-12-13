@@ -9,9 +9,16 @@ import WorkshopCard from "../../../components/WorkshopCard";
 
 // Remembered detailed/compact choice (see the toggle next to the search box).
 const COMPACT_KEY = "workshopsListCompact";
-// Remembered choice between workshops and areas of interest (the switch on top).
+// Remembered choice between workshops, areas of interest and courses (the switch on top).
 const KIND_KEY = "workshopsListKind";
-const KINDS = ["workshop", "areaOfInterest"];
+const KINDS = ["workshop", "areaOfInterest", "course"];
+const KIND_LABELS = { workshop: "workshops", areaOfInterest: "areasOfInterest", course: "courses" };
+// The search's and the empty list's texts, per kind.
+const KIND_TEXTS = {
+  workshop: { search: "searchWorkshops", none: "noWorkshops", noneFound: "noWorkshopsFound" },
+  areaOfInterest: { search: "searchAreasOfInterest", none: "noAreasOfInterest", noneFound: "noAreasOfInterestFound" },
+  course: { search: "searchCourses", none: "noCourses", noneFound: "noCoursesFound" },
+};
 
 // A document without a kind predates areas of interest and is a workshop.
 const kindOf = (workshop) => workshop.kind || "workshop";
@@ -79,7 +86,6 @@ const Workshops = ({ loading, workshops, initialKind }) => {
   const ofKind = workshops.filter((w) => kindOf(w) === kind);
   const needle = search.trim().toLowerCase();
   const visibleWorkshops = ofKind.filter((w) => matchesSearch(w, needle));
-  const isAreasOfInterest = kind === "areaOfInterest";
 
   // Trial workshops go last, in both views: the established ones are what a
   // member is usually looking for. sort is stable, so the two groups keep
@@ -101,7 +107,7 @@ const Workshops = ({ loading, workshops, initialKind }) => {
               kind === option ? "bg-brand-green text-white" : "bg-white text-gray-600"
             }`}
           >
-            {t(option === "workshop" ? "workshops" : "areasOfInterest")}
+            {t(KIND_LABELS[option])}
           </button>
         ))}
       </div>
@@ -111,8 +117,8 @@ const Workshops = ({ loading, workshops, initialKind }) => {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder={t(isAreasOfInterest ? "searchAreasOfInterest" : "searchWorkshops")}
-          aria-label={t(isAreasOfInterest ? "searchAreasOfInterest" : "searchWorkshops")}
+          placeholder={t(KIND_TEXTS[kind].search)}
+          aria-label={t(KIND_TEXTS[kind].search)}
           className="mb-0 flex-1"
         />
         <button
@@ -127,11 +133,11 @@ const Workshops = ({ loading, workshops, initialKind }) => {
 
       {ofKind.length === 0 ? (
         <p className="text-center text-gray-500 p-8 italic">
-          {t(isAreasOfInterest ? "noAreasOfInterest" : "noWorkshops")}
+          {t(KIND_TEXTS[kind].none)}
         </p>
       ) : visibleWorkshops.length === 0 ? (
         <p className="text-center text-gray-500 p-8 italic">
-          {t(isAreasOfInterest ? "noAreasOfInterestFound" : "noWorkshopsFound")}
+          {t(KIND_TEXTS[kind].noneFound)}
         </p>
       ) : (
         <ul className={`list-none p-0 m-0 ${compact ? "grid grid-cols-2 gap-3" : ""}`}>

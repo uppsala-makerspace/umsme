@@ -42,6 +42,8 @@ export const schemas = {
   event: new SimpleSchema(models.event),
   category: new SimpleSchema(models.category),
   eventRegistration: new SimpleSchema(models.eventRegistration),
+  semester: new SimpleSchema(models.semester),
+  courseEnrolment: new SimpleSchema(models.courseEnrolment),
   activityInterest: new SimpleSchema(models.activityInterest),
   calendarRemoval: new SimpleSchema(models.calendarRemoval),
 };

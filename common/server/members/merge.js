@@ -18,6 +18,7 @@ import { GroupMemberships } from '/imports/common/collections/groupMemberships';
 import { DoorUnlocks } from '/imports/common/collections/doorunlocks';
 import { Events } from '/imports/common/collections/events';
 import { EventRegistrations } from '/imports/common/collections/eventRegistrations';
+import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import { ActivityInterests } from '/imports/common/collections/activityInterests';
 import { HOLDING, PENDING } from '/imports/common/lib/activityRules';
 import { recordChange } from '/imports/common/server/auditLog';
@@ -59,6 +60,8 @@ const FIELD_MOVES = [
   { collection: Comments, field: 'about', label: 'Comments' },
   { collection: Members, field: 'infamily', label: 'Family members' },
   { collection: Members, field: 'addedBy.payerId', label: 'Members added by name to the family' },
+  { collection: CourseEnrolments, field: 'payerMemberId', label: 'Course enrolments paid by' },
+  { collection: CourseEnrolments, field: 'enrolledBy', label: 'Course enrolments made' },
   { collection: Invites, field: 'infamily', label: 'Family invites' },
   { collection: Invites, field: 'memberId', label: 'Family invites for the member' },
   { collection: Attestations, field: 'certifierId', label: 'Attestations given as certifier' },
@@ -82,6 +85,8 @@ const ARRAY_MOVES = [
   { collection: Certificates, field: 'certifiers', label: 'Certificates as certifier' },
   { collection: ExpenseAccounts, field: 'approverMemberIds', label: 'Expense accounts as approver' },
   { collection: Events, field: 'hostMemberIds', label: 'Events as host' },
+  { collection: Payments, field: 'participantIds', label: 'Payments for course participants' },
+  { collection: initiatedPayments, field: 'participantIds', label: 'Initiated payments for course participants' },
 ];
 
 // Rows unique per member and something else ({eventId, memberId},
@@ -89,6 +94,7 @@ const ARRAY_MOVES = [
 const PAIRED_MOVES = [
   { collection: EventRegistrations, key: 'eventId', label: 'Event registrations' },
   { collection: ActivityInterests, key: 'activityId', label: 'Activity interests' },
+  { collection: CourseEnrolments, key: 'semesterId', label: 'Course enrolments' },
 ];
 
 /**
@@ -345,7 +351,9 @@ export const mergeMembers = async (source, dest, { userId = null, accountsMerged
   // registration is kept (a seat given back is counted off the event).
   for (const paired of PAIRED_MOVES) {
     for (const { source: s, dest: d } of await pairCollisions(paired, source._id, dest._id)) {
-      const keepSource = paired.collection === EventRegistrations && registrationRank(s) > registrationRank(d);
+      // The better of the two: a seat before the queue; a paid enrolment before an unpaid one.
+      const keepSource = (paired.collection === EventRegistrations && registrationRank(s) > registrationRank(d))
+        || (paired.collection === CourseEnrolments && !!s.paymentId && !d.paymentId);
       const dropped = keepSource ? d : s;
       await paired.collection.removeAsync(dropped._id);
       if (paired.collection === EventRegistrations && HOLDING.includes(dropped.state)) {

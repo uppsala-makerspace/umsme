@@ -29,9 +29,13 @@ export const PUBLIC_GROUP_TYPES = ["function"];
 // How many of an activity's past events are published: the latest.
 export const PAST_EVENTS = 10;
 
-// Areas of interest share the workshops collection; a document without a kind
-// predates them and is a workshop.
-const workshopKind = (w) => (w.kind === "areaOfInterest" ? "areaOfInterest" : "workshop");
+// Areas of interest and courses share the workshops collection; a document
+// without a kind predates them and is a workshop.
+const workshopKind = (w) => (["areaOfInterest", "course"].includes(w.kind) ? w.kind : "workshop");
+
+// The room fields each kind is listed under.
+const BUCKETS = { workshop: "workshops", areaOfInterest: "areasOfInterest", course: "courses", group: "groups" };
+const emptyBucket = () => ({ workshops: [], areasOfInterest: [], courses: [], groups: [] });
 
 // Skip keys with no value rather than publishing nulls: the consumer can then
 // test for presence instead of for presence-and-non-null.
@@ -104,6 +108,7 @@ export const buildDirectory = ({
   categories = [],
   memberNames = {},
   itemPrices = {},
+  semesters = [],
   now = new Date(),
 }) => {
   // Activities, and free-standing events, that name no workshop are at their
@@ -222,6 +227,19 @@ export const buildDirectory = ({
     });
   };
 
+  const day = (date) => new Date(date).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+  const semestersOf = (courseId) => {
+    const list = semesters
+      .filter((s) => s.courseId === courseId && new Date(s.end).getTime() >= now.getTime() - 86400000)
+      .sort((a, b) => a.start - b.start)
+      .map((s) => withoutEmpty({
+        name: bilingual(s.name), start: day(s.start), end: day(s.end),
+        price: s.storeItemId ? itemPrices[s.storeItemId] ?? null : 0,
+        enrolmentOpen: !!s.enrolmentOpen,
+      }));
+    return list.length > 0 ? list : null;
+  };
+
   const entries = published.map(({ doc, kind }) => {
     if (kind === "activity") return activityEntry(doc, slugById.get(doc._id));
     const links = spaceLinksFor(doc, spaceById);
@@ -240,6 +258,10 @@ export const buildDirectory = ({
       // markdownExcerpt does for cards) would be wrong for a full page.
       text: bilingual(doc.description),
       spaces: links.length > 0 ? links : null,
+      // A course's semesters to come or under way, earliest first: when, the
+      // fee per participant (from its store item; none when free or the
+      // price is the buyer's), and whether it takes enrolments.
+      ...(kind === "course" ? { semesters: semestersOf(doc._id) } : {}),
     });
   });
 
@@ -253,8 +275,8 @@ export const buildDirectory = ({
     const id = slugById.get(doc._id);
     for (const spaceDocId of [doc.primarySpaceId, ...(doc.secondarySpaceIds || [])]) {
       if (!spaceById.has(spaceDocId)) continue;
-      const bucket = occupants.get(spaceDocId) || { workshops: [], areasOfInterest: [], groups: [] };
-      bucket[{ workshop: "workshops", areaOfInterest: "areasOfInterest", group: "groups" }[kind]].push(id);
+      const bucket = occupants.get(spaceDocId) || emptyBucket();
+      bucket[BUCKETS[kind]].push(id);
       occupants.set(spaceDocId, bucket);
     }
   }
@@ -262,7 +284,7 @@ export const buildDirectory = ({
   // Every space is published, linked or not: an unoccupied room is still a room
   // on the floor plan and has to be drawable.
   const exportedSpaces = spaces.map((space) => {
-    const bucket = occupants.get(space._id) || { workshops: [], areasOfInterest: [], groups: [] };
+    const bucket = occupants.get(space._id) || emptyBucket();
     return withoutEmpty({
       spaceId: space.spaceId,
       floor: space.floor,
@@ -271,10 +293,11 @@ export const buildDirectory = ({
       icon: iconUrlFor(space._id),
       iconSize: space.iconSize ?? null,
       // A space corresponds to at most one workshop (the app's rule, see
-      // data.rooms), so this is singular while areas of interest and groups are
-      // lists — an area of interest spans rooms that belong to workshops.
+      // data.rooms), so this is singular while areas of interest, courses and
+      // groups are lists — an area of interest spans rooms that belong to workshops.
       workshop: bucket.workshops[0] || null,
       areasOfInterest: bucket.areasOfInterest.length > 0 ? bucket.areasOfInterest : null,
+      courses: bucket.courses.length > 0 ? bucket.courses : null,
       groups: bucket.groups.length > 0 ? bucket.groups : null,
     });
   });

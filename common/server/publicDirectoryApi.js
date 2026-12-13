@@ -6,6 +6,7 @@ import { Events } from "/imports/common/collections/events";
 import { Members } from "/imports/common/collections/members";
 import { Categories } from "/imports/common/collections/categories";
 import { StoreItems } from "/imports/common/collections/storeItems";
+import { Semesters } from "/imports/common/collections/semesters";
 import { adminBaseUrl } from "/imports/common/lib/links";
 import { buildDirectory } from "/imports/common/lib/publicDirectory";
 import { resolveEvent } from "/imports/common/lib/activityRules";
@@ -114,6 +115,7 @@ export const makePublicDirectoryHandler = () => async (req, res) => {
     categories,
     memberNames,
     itemPrices,
+    semesters: await Semesters.find({}, { fields: { courseId: 1, name: 1, start: 1, end: 1, storeItemId: 1, enrolmentOpen: 1 } }).fetchAsync(),
     now,
   });
 

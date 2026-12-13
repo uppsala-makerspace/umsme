@@ -234,7 +234,7 @@ const GroupDetail = ({
               <InfoCard
                 to={`/workshops/${workshop._id}`}
                 Icon={WrenchScrewdriverIcon}
-                title={t(workshop.kind === "areaOfInterest" ? "areaOfInterest" : "workshop")}
+                title={t(workshop.kind === "course" ? "course" : workshop.kind === "areaOfInterest" ? "areaOfInterest" : "workshop")}
                 subtitle={localized(workshop.name, lang)}
               />
             )}

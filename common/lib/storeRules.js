@@ -81,5 +81,18 @@ export const canBuy = (item, { hasMembership } = {}) => {
  * The message is for humans reading a bank statement. It is NOT how a payment is
  * identified: that goes externalId -> initiatedPayment -> storeItem.
  */
-export const swishMessageFor = (item, member) =>
-  `ws:${item.code} mid:${member.mid} ${member.name}`;
+export const swishMessageFor = (item, member, { quantity = 1 } = {}) =>
+  `ws:${item.code}${quantity > 1 ? ` x${quantity}` : ""} mid:${member.mid} ${member.name}`;
+
+/**
+ * The amount for several of an item, as when a course semester's fee is paid
+ * for several participants at once: the price of one times their number.
+ *
+ * @param {{amount: number}|{error: string}} priced  what amountFor gave for one
+ * @param {number} quantity
+ */
+export const amountForQuantity = (priced, quantity) => {
+  if (priced.error) return priced;
+  if (!Number.isInteger(quantity) || quantity < 1) return { error: "no-participants" };
+  return { amount: priced.amount * quantity };
+};

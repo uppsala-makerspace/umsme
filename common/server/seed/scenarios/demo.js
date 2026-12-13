@@ -37,6 +37,8 @@ import { makeFakeLock } from '../lock';
 import { makeFakeBank } from '../bank';
 import { makeMessageTemplate } from '../documents';
 import { makeStoreItem, makePurchase } from '../shop';
+import { Semesters } from '/imports/common/collections/semesters';
+import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import { makeCategory } from '../categories';
 import { makeActivity, makeEvent, makeRegistration, makeInterest } from '../activities';
 import { PERSONAS, PASSWORD, FIRST_FREE_MID } from './personas';
@@ -573,6 +575,54 @@ export const buildDemo = async ({ random, people, now }) => {
     });
   }
   log(`32 expenses, ${receiptsStored} with a receipt picture`);
+
+  // --- A course: the Saturday courses ---------------------------------------
+  // A course (kursverksamhet) with its steering group, two of its courses on
+  // Saturdays without registration, the semester under way and the last one,
+  // the semester fee `lk`, and the children added by name to families enrolled:
+  // some paid, one with the fee waived, one not yet paid.
+  const saturdayGroup = await groupWithMembers({
+    name: { sv: 'Styrgrupp lördagskurser', en: 'Saturday courses steering group' }, type: 'steering',
+    joinPolicy: 'request-responsible', allowJoinRequests: true,
+  }, { members: [personas.steering, ...pickMembers(active, 2, [personas.steering._id])] });
+  const saturday = await Workshops.insertAsync({
+    name: { sv: 'Lördagskurser', en: 'Saturday courses' }, kind: 'course', status: 'established',
+    description: { sv: 'Kurser för unga på lördagar: Blender, OpenSCAD, programmering och matlagning. Man anmäler sig till terminen och går på de kurser man vill.' },
+    groupId: saturdayGroup, createdAt: days(-400),
+  });
+  const saturdayFee = await storeItem({
+    code: 'lk', name: { sv: 'Terminsavgift lördagskurser', en: 'Semester fee - saturday courses' }, price: 300,
+    requiresMembership: true, bookkeepingAccount: '3013', workshopIds: [saturday], sortOrder: 6,
+  });
+  const lastSemester = await Semesters.insertAsync({
+    courseId: saturday, name: { sv: 'HT', en: 'Autumn' }, start: days(-200), end: days(-90), storeItemId: saturdayFee, enrolmentOpen: false, createdAt: days(-230),
+  });
+  const thisSemester = await Semesters.insertAsync({
+    courseId: saturday, name: { sv: 'VT', en: 'Spring' }, start: days(-40), end: days(60), storeItemId: saturdayFee, enrolmentOpen: true, createdAt: days(-60),
+  });
+  for (const [sv, en] of [['Blender', 'Blender'], ['Programmering', 'Programming']]) {
+    const saturdayCourse = { name: { sv, en }, groupId: saturdayGroup, durationMinutes: 120, registration: 'none', published: true };
+    saturdayCourse._id = await makeActivity({ ...saturdayCourse, createdAt: days(-300) });
+    for (const offset of [-160, -130, -100, -30, -16, -2, 12, 26]) {
+      await makeEvent({ activity: saturdayCourse, start: days(offset), hostMemberIds: [personas.steering._id] });
+    }
+  }
+  const youngsters = await Members.find({ addedBy: { $exists: true } }, { limit: 6 }).fetchAsync();
+  for (const [n, child] of youngsters.entries()) {
+    for (const semesterId of [lastSemester, thisSemester]) {
+      const fee = semesterId === lastSemester || n < 3 ? 'paid' : n === 3 ? 'waived' : 'unpaid';
+      const paymentId = fee === 'paid'
+        ? await makePurchase(await Members.findOneAsync(child.infamily), { _id: saturdayFee, code: 'lk', price: 300 }, {
+          at: days(semesterId === lastSemester ? -195 : -35), courseSemesterId: semesterId, participantIds: [child._id],
+        })
+        : null;
+      await CourseEnrolments.insertAsync({
+        semesterId, courseId: saturday, memberId: child._id, payerMemberId: child.infamily, enrolledAt: days(semesterId === lastSemester ? -198 : -38),
+        ...(paymentId ? { paymentId } : {}), ...(fee === 'waived' ? { feeWaived: true } : {}),
+      });
+    }
+  }
+  log(`the Saturday courses, ${youngsters.length} children enrolled`);
 
   // --- Announcements and mails ---------------------------------------------
   const sendMail = async (subject, template, sentAt) => Mails.insertAsync({

@@ -5,6 +5,7 @@ import { Members } from '/imports/common/collections/members';
 import { StoreItems } from '/imports/common/collections/storeItems';
 import { initiatedPayments } from '/imports/common/collections/initiatedPayments';
 import { paidEventSummary, eventsAround } from '/imports/common/server/activities/eventPayments';
+import { paidSemesterSummary } from '/imports/common/server/courses/courses';
 
 /**
  * What the payment pages show, worked out on the server: pages of the
@@ -78,6 +79,8 @@ export const paymentDetail = async (paymentId) => {
     storeItem: payment.storeItem ? (await StoreItems.findOneAsync(payment.storeItem, { fields: { name: 1, code: 1 } })) || null : null,
     // The event a purchase paid for, chosen by the buyer or set afterwards.
     event: payment.eventId ? await paidEventSummary(payment.eventId) : null,
+    // A course semester's fee: the semester and whom it paid for.
+    semesterFee: await paidSemesterSummary(payment),
     // The events it may be set to: those paid for with its item, near its date.
     eventChoices: payment.storeItem
       ? (await eventsAround(payment.storeItem, payment.date || new Date())).map((e) => ({ _id: e._id, name: e.name, start: e.start }))

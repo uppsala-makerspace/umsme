@@ -16,6 +16,8 @@ import { zonedDayAt } from '/imports/common/lib/days';
 import { makeStorageWalls, makeStorageUnit } from '../storage';
 import { makeLiabilityDocument, makeMessageTemplate } from '../documents';
 import { makeStoreItem, makePurchase, makeInitiatedPayment } from '../shop';
+import { Semesters } from '/imports/common/collections/semesters';
+import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import { makeCategory } from '../categories';
 import { makeActivity, makeEvent, makeRegistration } from '../activities';
 import { makeFakeLock } from '../lock';
@@ -210,7 +212,7 @@ export const buildE2e = async ({ people, now }) => {
   await makeRegistration(full, members.base._id, { at: days(-2) });
   // An hour ago, but today: between midnight and one, a quarter past midnight,
   // so that signing up and recording attendance (both for the rest of the day,
-  // the attendance from half an hour before) work whenever the tests run.
+  // the attendance from the start of its day) work whenever the tests run.
   const started = new Date(Math.max(now.getTime() - 3600000, zonedDayAt(now).getTime() + 15 * 60000));
   const attendance = await makeEvent({ ...registered, name: { sv: 'E2E närvaro', en: 'E2E attendance' }, start: started, end: new Date(now.getTime() + 3600000) });
   await makeRegistration(attendance, members.discounted._id, { at: days(-3) });
@@ -500,6 +502,42 @@ export const buildE2e = async ({ people, now }) => {
   await child('920', 'Lilla Familj', 9, members.familyParent);
   const bigChild = await child('921', 'Stora Barnet', 15, members.familyParent);
   await Invites.insertAsync({ email: 'family-joiner@example.org', infamily: members.familyParent._id, memberId: bigChild._id });
+
+  // A course (kursverksamhet), its steering group with Pia (familyParent),
+  // who also hosts (steering's own groups stay as other tests count them): a course
+  // without registration, held today, whose attendance is taken from the
+  // semester's participants, and one with seats to sign up for, for the
+  // semester's participants only. The semester under way costs 300 kr; Pia
+  // has paid for her two children (Lilla Familj, Stora Barnet).
+  const courseGroup = await group({ name: { sv: 'E2E kursstyrgrupp', en: 'E2E course steering group' }, type: 'steering', allowJoinRequests: false });
+  await member(courseGroup, 'familyParent');
+  const course = await Workshops.insertAsync({
+    name: { sv: 'E2E kurser', en: 'E2E courses' }, kind: 'course', status: 'established', groupId: courseGroup, createdAt: now,
+  });
+  const dropIn = { name: { sv: 'E2E kurskväll', en: 'E2E course evening' }, groupId: courseGroup, durationMinutes: 120, registration: 'none' };
+  dropIn._id = await makeActivity(dropIn);
+  await makeEvent({ activity: dropIn, start: started, end: new Date(now.getTime() + 3600000), hostMemberIds: [members.familyParent._id] });
+  const cooking = { name: { sv: 'E2E matlagning', en: 'E2E cooking' }, groupId: courseGroup, durationMinutes: 120, registration: 'required', maxSeats: 4 };
+  cooking._id = await makeActivity(cooking);
+  await makeEvent({ activity: cooking, start: at(5, 10), hostMemberIds: [members.familyParent._id] });
+  const semesterFee = await makeStoreItem({
+    code: 'kterm', name: { sv: 'E2E terminsavgift', en: 'E2E semester fee' }, price: 300, bookkeepingAccount: '3012',
+    requiresMembership: true, commentRequired: false,
+  });
+  const semester = await Semesters.insertAsync({
+    courseId: course, name: { sv: 'E2E termin', en: 'E2E semester' }, start: days(-30), end: days(60),
+    storeItemId: semesterFee, enrolmentOpen: true, createdAt: days(-40),
+  });
+  const kids = [await Members.findOneAsync({ mid: '920' }), bigChild];
+  const paid = await makePurchase(members.familyParent, { _id: semesterFee, code: 'kterm', price: 300 }, {
+    at: days(-20), amount: 600, courseSemesterId: semester, participantIds: kids.map((k) => k._id),
+  });
+  for (const kid of kids) {
+    await CourseEnrolments.insertAsync({
+      semesterId: semester, courseId: course, memberId: kid._id, payerMemberId: members.familyParent._id,
+      paymentId: paid, enrolledAt: days(-20), enrolledBy: members.familyParent._id,
+    });
+  }
   // Two members for the admin console to merge, one into the other.
   await ownMember('915', 'E2E merge source');
   await ownMember('916', 'E2E merge destination', null);

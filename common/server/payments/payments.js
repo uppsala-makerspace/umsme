@@ -3,6 +3,7 @@ import { Payments } from '/imports/common/collections/payments';
 import { Memberships } from '/imports/common/collections/memberships';
 import { Members } from '/imports/common/collections/members';
 import { initiatedPayments } from '/imports/common/collections/initiatedPayments';
+import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import { membershipFromPayment, startDateFromAmount, detectPotentialLabPayment } from '/imports/common/lib/rules';
 import { updateMember } from '/imports/common/lib/utils';
 import { recordChange } from '/imports/common/server/auditLog';
@@ -98,7 +99,10 @@ export const unlinkPaymentMembership = async (paymentId, { userId }) => {
   await record(userId, 'payments', 'unlinkMembership', paymentId, before, await Payments.findOneAsync(paymentId));
 };
 
-/** Remove a payment, never one a membership refers to; the initiated payment behind it goes too. */
+/**
+ * Remove a payment, never one a membership refers to; the initiated payment
+ * behind it goes too, and the course enrolments it paid are unpaid again.
+ */
 export const removePayment = async (paymentId, { userId }) => {
   const before = await payment(paymentId);
   if (before.membership || (await Memberships.findOneAsync({ pid: paymentId }))) {
@@ -106,6 +110,7 @@ export const removePayment = async (paymentId, { userId }) => {
   }
   if (before.initiatedBy) await initiatedPayments.removeAsync(before.initiatedBy);
   await Payments.removeAsync(paymentId);
+  await CourseEnrolments.updateAsync({ paymentId }, { $unset: { paymentId: '' } }, { multi: true });
   await record(userId, 'payments', 'remove', paymentId, before, null);
 };
 

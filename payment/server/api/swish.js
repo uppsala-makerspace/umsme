@@ -147,6 +147,8 @@ async function handlePaidStatus(obj, initiated) {
           ...(initiated.comment ? { comment: initiated.comment } : {}),
           // The event the purchase pays for, when the buyer chose one.
           ...(initiated.eventId ? { eventId: initiated.eventId } : {}),
+          // A course semester's fee: the semester, and whom it pays for.
+          ...(initiated.courseSemesterId ? { courseSemesterId: initiated.courseSemesterId, participantIds: initiated.participantIds || [] } : {}),
         }
       : {}),
   });

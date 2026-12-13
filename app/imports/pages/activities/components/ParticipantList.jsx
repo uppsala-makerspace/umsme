@@ -68,7 +68,7 @@ AddAttendee.propTypes = {
 
 /**
  * The event's participants, for those who keep it: who has a seat or queues,
- * and from half an hour before the start to the end of its day, who came,
+ * and all through its day, who came,
  * with a button each, a search to add one who came without a seat, and one to
  * close it (confirmed in place, saying how many not marked become no-shows). Once no
  * longer recorded, closed or its day over (`attendance.reopenable`), it may be
@@ -126,7 +126,8 @@ const ParticipantList = ({
   // Last on the row: marking one as come, or taking it back.
   const attendanceButton = (p) => {
     if (!recording) return null;
-    if (["approved", "checkedIn", "noShow"].includes(p.state)) {
+    // `enrolled`: one of a course semester's participants, not signed up.
+    if (["approved", "checkedIn", "noShow", "enrolled"].includes(p.state)) {
       return (
         <button type="button" disabled={busy} onClick={() => onAttended(p.memberId, true)}
           className={`${pillButton} border-brand-green text-brand-green`}>
@@ -146,7 +147,9 @@ const ParticipantList = ({
   };
   return (
     <Card
-      title={t("participants")} kind="event"
+      title={attendance?.course?.semester
+        ? t("participantsOfSemester", { semester: localized(attendance.course.semester.name, lang) })
+        : t("participants")} kind="event"
       actions={(attendance?.reopenable || attendance?.closable) && (
         <span className="flex gap-3">
           {attendance.reopenable && (
@@ -228,7 +231,8 @@ const ParticipantList = ({
           </ul>
         </div>
       )}
-      {recording && onFindMembers && (
+      {/* At an event of a course its participants are the semester's: none is added. */}
+      {recording && onFindMembers && !attendance?.course && (
         <AddAttendee byName={!!attendance.searchByName} busy={busy} onFind={onFindMembers} onAdd={onAddAttendee} />
       )}
       {recording && <p className="m-0 mt-2 text-xs text-gray-500">{t("participantsHint")}</p>}

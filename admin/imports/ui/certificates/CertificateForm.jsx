@@ -74,7 +74,7 @@ export const CertificateForm = ({
             helperText="Where the certificate is shown in the app.">
             <option value="">(No workshop)</option>
             {workshops.map((w) => (
-              <option key={w._id} value={w._id}>{w.name?.sv}{w.kind === 'areaOfInterest' ? ' (area of interest)' : ''}</option>
+              <option key={w._id} value={w._id}>{w.name?.sv}{w.kind === 'areaOfInterest' ? ' (area of interest)' : w.kind === 'course' ? ' (course)' : ''}</option>
             ))}
           </TextField>
           {workshop && <Link href={workshopPath(workshop._id, 'references')} variant="body2">Open {workshop.name?.sv}</Link>}

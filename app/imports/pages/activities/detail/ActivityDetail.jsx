@@ -9,6 +9,7 @@ import { localized } from "/imports/common/lib/groupRules";
 import EventRow from "../components/EventRow";
 import Facts from "../components/Facts";
 import Card from "../components/Card";
+import BelongsTo from "../components/BelongsTo";
 
 /** One activity: what it is, and the times it happens next. */
 const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy, onInterest }) => {
@@ -48,6 +49,7 @@ const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy
         <Markdown className="text-gray-700 mb-4" startLevel={3}>{localized(activity.description, lang)}</Markdown>
       )}
       <Facts item={activity} kind="activity" prices={data.prices} slackTeam={slackTeam} slackChannelIds={slackChannelIds} />
+      <BelongsTo item={activity} />
       {onInterest && (
         <Card title={t("activityInterestHeading")} kind="activity">
           <div className="flex items-center gap-3">
@@ -62,7 +64,7 @@ const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy
           </div>
         </Card>
       )}
-      {/* Its events, last, in an event card: as an event's page ends with its activity. */}
+      {/* Its events, last, in an event card: as an event's page ends with what it belongs to. */}
       <Card
         title={t("activityUpcomingEvents")} kind="event"
         actions={canBook && (

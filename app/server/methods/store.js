@@ -7,7 +7,8 @@ import { initiatedPayments } from "/imports/common/collections/initiatedPayments
 import { Workshops } from "/imports/common/collections/workshops";
 import { findMemberForUser, sanitizeForSwish, canSeeWorkshopRevenue } from "/server/methods/utils";
 import { summarizeRevenue, revenueYears } from "/imports/common/lib/storeRevenue";
-import { amountFor, commentFor, canBuy, swishMessageFor } from "/imports/common/lib/storeRules";
+import { amountFor, amountForQuantity, commentFor, canBuy, swishMessageFor } from "/imports/common/lib/storeRules";
+import { semesterForItem, payChoices, checkParticipants, paidSemesterSummary } from "/imports/common/server/courses/courses";
 import { storeItemImageUrlFor } from "/imports/common/server/workshopImage";
 import {
   hasMembershipNow, eventsForItem, checkEventForItem, paidBy, paidEventSummary, startsToday,
@@ -17,6 +18,17 @@ import {
   checkPaymentServiceAlive,
   requestSwishPayment,
 } from "./swishRequest";
+
+/** A course semester the item pays for, and whom the member may pay for: for store.getItem. */
+const semesterView = async (item, semesterId, member) => {
+  const semester = await semesterForItem(item, semesterId || null);
+  if (!semester) return {};
+  const course = await Workshops.findOneAsync(semester.courseId, { fields: { name: 1 } });
+  return {
+    semester: { _id: semester._id, name: semester.name, start: semester.start, end: semester.end, course: course ? { _id: course._id, name: course.name } : null },
+    participants: await payChoices(semester, member),
+  };
+};
 
 /**
  * The webshop: browsing items and buying one. Payment goes through Swish exactly
@@ -87,9 +99,10 @@ Meteor.methods({
    * `eventId`, the one the buyer came from; each with whether the member has
    * paid for it already, and whether it starts today.
    */
-  async "store.getItem"(code, eventId) {
+  async "store.getItem"(code, eventId, semesterId) {
     check(code, String);
     check(eventId, Match.Optional(Match.Maybe(String)));
+    check(semesterId, Match.Optional(Match.Maybe(String)));
     const member = await requireMember();
     const item = await StoreItems.findOneAsync({ code, status: "available" });
     if (!item) throw new Meteor.Error("not-found", "No such item");
@@ -99,6 +112,8 @@ Meteor.methods({
       ...publicItem(item),
       canBuy: canBuy(item, { hasMembership: await hasMembershipNow(member) }),
       events: events.map((e) => ({ _id: e._id, name: e.name, start: e.start, end: e.end, paid: paid.has(e._id), today: startsToday(e) })),
+      // A course semester's fee: the semester, and whom one may pay for.
+      ...(await semesterView(item, semesterId, member)),
     };
   },
 
@@ -116,8 +131,10 @@ Meteor.methods({
       amount: Match.Optional(Match.OneOf(Number, String, null, undefined)),
       comment: Match.Optional(Match.OneOf(String, null, undefined)),
       eventId: Match.Optional(Match.OneOf(String, null, undefined)),
+      semesterId: Match.Optional(Match.OneOf(String, null, undefined)),
+      participantIds: Match.Optional([String]),
     }));
-    const { amount: requestedAmount, comment: rawComment, eventId } = options || {};
+    const { amount: requestedAmount, comment: rawComment, eventId, semesterId, participantIds } = options || {};
 
     // Refuse before the buyer pays if the callback host is down, or Swish's
     // confirmation would land nowhere.
@@ -139,7 +156,11 @@ Meteor.methods({
       );
     }
 
-    const priced = amountFor(item, requestedAmount);
+    // A course semester's fee is paid for each participant chosen.
+    const semester = semesterId ? await semesterForItem(item, semesterId) : null;
+    if (semesterId && (!semester || semester._id !== semesterId)) throw new Meteor.Error("bad-semester", "That semester takes no payments for this item");
+    const participants = semester ? await checkParticipants(semester, member, participantIds) : null;
+    const priced = amountForQuantity(amountFor(item, requestedAmount), participants ? participants.length : 1);
     if (priced.error) throw new Meteor.Error(priced.error, "Invalid amount");
     const commented = commentFor(item, rawComment);
     if (commented.error) throw new Meteor.Error(commented.error, "Comment required");
@@ -158,12 +179,13 @@ Meteor.methods({
       itemCode: item.code,
       ...(commented.comment ? { comment: commented.comment } : {}),
       ...(eventId ? { eventId } : {}),
+      ...(semester ? { courseSemesterId: semester._id, participantIds: participants } : {}),
     });
 
     return requestSwishPayment({
       externalId,
       amount: priced.amount,
-      message: sanitizeForSwish(swishMessageFor(item, member)),
+      message: sanitizeForSwish(swishMessageFor(item, member, { quantity: participants ? participants.length : 1 })),
     });
   },
 
@@ -264,6 +286,8 @@ Meteor.methods({
       item: purchasedItem(item),
       // The event it paid for, when there is one.
       event: payment.eventId ? await paidEventSummary(payment.eventId) : null,
+      // A course semester's fee: the semester and whom it paid for.
+      semesterFee: await paidSemesterSummary(payment),
       memberName: member.name,
     };
   },

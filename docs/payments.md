@@ -284,6 +284,22 @@ For collection schemas, see [data-model.md](data-model.md). For membership calcu
 The available payment types, amounts, and visibility rules are defined in `app/private/paymentOptions.json` and served to clients via `payment.getOptions()`. See [business-rules.md](business-rules.md#1-payment-types) for the full pricing table.
 
 
+## 12. Course Semester Fees
+
+A web shop item may be a course semester's fee (`semesters.storeItemId`, see
+[groups-and-workshops.md](groups-and-workshops.md#courses)). Its page then asks
+whom the purchase pays for, among the buyer and their family who are enrolled
+in the semester and have not paid (enrolling is done on the course's page,
+apart); the amount is
+the price times their number (`amountForQuantity`), and the initiated payment
+carries `courseSemesterId` and `participantIds`. `handlePaidStatus` copies both
+onto the Payment, and `processStorePurchase` joins the payment to the
+participants' enrolments (`enrolmentsFromPayment`), enrolling again one taken
+off in the meantime. A
+failure there is logged and never loses the payment. Enrolling itself needs no
+payment. Removing the payment in admin (`removePayment`) leaves its enrolments
+unpaid again.
+
 ## Related Documentation
 
 - [business-rules.md](business-rules.md) -- Membership pricing, duration calculations, renewal logic

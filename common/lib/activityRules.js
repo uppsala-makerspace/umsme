@@ -158,6 +158,14 @@ export const PENDING = ["approved", "checkedIn", "queued"];
 /** Whether one signs up for an event (resolved against its activity). */
 export const takesRegistrations = (event) => (event?.registration || "none") !== "none";
 
+/**
+ * Whether attendance is kept for an event: one that takes registrations, or
+ * an event of a course (`courseId`, set on the server where the event is
+ * resolved: common/server/courses/), whose attendance is taken from the
+ * semester's participants.
+ */
+export const tracksAttendance = (event) => takesRegistrations(event) || !!event?.courseId;
+
 /** Free seats; Infinity when the event has no limit. */
 export const seatsLeft = (event, seatsTaken = 0) =>
   (event?.maxSeats ? Math.max(0, event.maxSeats - seatsTaken) : Infinity);
@@ -280,19 +288,19 @@ export const mayTakeSeat = ({ registration, event, seatsTaken = 0, now = new Dat
   registration?.state === "queued" && event.status !== "cancelled" && event.start > now
   && seatsLeft(event, seatsTaken) > 0;
 
-/** How long before the start the hosts may begin to record who came. */
-export const ATTENDANCE_OPENS_BEFORE_MS = 30 * 60 * 1000;
-
-/** When the hosts may begin to record who came: half an hour before the start. */
-export const attendanceOpensAt = (event) => new Date(new Date(event.start).getTime() - ATTENDANCE_OPENS_BEFORE_MS);
+/**
+ * When the hosts may begin to record who came: at the start of its day
+ * (midnight, Swedish time), so that one who comes in the morning is checked
+ * in at once for the day's activities.
+ */
+export const attendanceOpensAt = (event) => zonedDayAt(event.start);
 
 /**
- * Whether attendance can be recorded: from half an hour before the start to
- * the end of the day it starts (midnight, Swedish time), until it is closed;
+ * Whether attendance can be recorded: all the day it starts, to the end of it (midnight, Swedish time), until it is closed;
  * once opened again by its hosts (`attendanceReopenedAt`), until closed again.
  */
 export const attendanceOpen = (event, now = new Date()) =>
-  event.status !== "cancelled" && takesRegistrations(event) && !event.attendanceClosedAt
+  event.status !== "cancelled" && tracksAttendance(event) && !event.attendanceClosedAt
   && now >= attendanceOpensAt(event) && (now < zonedDayAt(event.start, 1) || !!event.attendanceReopenedAt);
 
 /**
@@ -301,7 +309,7 @@ export const attendanceOpen = (event, now = new Date()) =>
  * are told they did not.
  */
 export const attendanceClosable = (event, now = new Date()) =>
-  event.status !== "cancelled" && takesRegistrations(event) && !event.attendanceClosedAt && now >= attendanceOpensAt(event);
+  event.status !== "cancelled" && tracksAttendance(event) && !event.attendanceClosedAt && now >= attendanceOpensAt(event);
 
 /**
  * Whether the hosts may open the attendance again, to correct who came: once
@@ -309,7 +317,7 @@ export const attendanceClosable = (event, now = new Date()) =>
  * stays open until they close it again.
  */
 export const attendanceReopenable = (event, now = new Date()) =>
-  event.status !== "cancelled" && takesRegistrations(event) && now >= attendanceOpensAt(event) && !attendanceOpen(event, now);
+  event.status !== "cancelled" && tracksAttendance(event) && now >= attendanceOpensAt(event) && !attendanceOpen(event, now);
 
 /**
  * The hosts of an event resolved against its activity, as published: by

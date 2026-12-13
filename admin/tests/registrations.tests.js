@@ -360,11 +360,12 @@ describe('event registrations', function () {
 
   describe('attendance', function () {
     it('marks who came, and closing makes the rest no-shows', async function () {
-      const id = await makeEvent({ start: inHours(1) });
+      const start = zonedDayAt(new Date(), 1, '12:00');
+      const id = await makeEvent({ start });
       await register(id, a, { userId });
       await register(id, b, { userId });
       await rejects(markAttended(id, a, true, { userId }), 'closed');
-      const later = inHours(2);
+      const later = zonedDayAt(start, 0, '14:00');
       await markAttended(id, a, true, { userId, now: later });
       assert.strictEqual(await stateOf(id, a), 'attended');
       assert.strictEqual(await closeAttendance(id, { userId, now: later }), 1);
@@ -394,13 +395,14 @@ describe('event registrations', function () {
       assert.strictEqual(await stateOf(id, a), 'attended');
     });
 
-    it('opens half an hour before the start', async function () {
-      const id = await makeEvent({ start: inHours(1) });
+    it('opens at the start of its day, Swedish time', async function () {
+      const start = zonedDayAt(new Date(), 1, '18:00');
+      const id = await makeEvent({ start });
       await register(id, a, { userId });
-      await rejects(markAttended(id, a, true, { userId, now: inHours(0.4) }), 'closed');
-      await markAttended(id, a, true, { userId, now: inHours(0.6) });
+      await rejects(markAttended(id, a, true, { userId, now: zonedDayAt(start, -1, '23:59') }), 'closed');
+      await markAttended(id, a, true, { userId, now: zonedDayAt(start, 0, '08:00') });
       assert.strictEqual(await stateOf(id, a), 'attended');
-      await rejects(closeAttendance(id, { userId, now: inHours(0.4) }), 'closed');
+      await rejects(closeAttendance(id, { userId, now: zonedDayAt(start, -1, '23:59') }), 'closed');
     });
   });
 });

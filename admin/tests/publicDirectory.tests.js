@@ -85,6 +85,32 @@ const build = (over = {}) => buildAll(over).entries;
 const byId = (entries, id) => entries.find((e) => e.id === id);
 
 describe('publicDirectory', function () {
+  describe('courses', function () {
+    const now = new Date(2099, 2, 1);
+    const course = { _id: 'c1', kind: 'course', name: { sv: 'Lördagskurser' }, status: 'established', primarySpaceId: 's1' };
+    const directory = () => buildDirectory({
+      workshops: [course], spaces: [{ _id: 's1', spaceId: 'big', floor: 'floor1', name: { sv: 'Stora rummet' } }],
+      iconUrlFor: (id) => `icon/${id}`, imageUrlFor: () => 'image', itemPrices: { fee: 300 }, now,
+      semesters: [
+        { courseId: 'c1', name: { sv: 'VT' }, start: new Date(2099, 0, 10), end: new Date(2099, 4, 31), storeItemId: 'fee', enrolmentOpen: true },
+        { courseId: 'c1', name: { sv: 'Gratis' }, start: new Date(2099, 5, 1), end: new Date(2099, 5, 30), enrolmentOpen: false },
+        { courseId: 'c1', name: { sv: 'Förr' }, start: new Date(2098, 0, 10), end: new Date(2098, 4, 31), storeItemId: 'fee' },
+      ],
+    });
+
+    it('publishes a course under its own kind, with the semesters under way or to come and their fees', function () {
+      const entry = directory().entries.find((e) => e.id === 'lordagskurser');
+      assert.strictEqual(entry.kind, 'course');
+      assert.deepStrictEqual(entry.semesters.map((s) => [s.name.sv, s.price, s.enrolmentOpen]), [['VT', 300, true], ['Gratis', 0, false]]);
+    });
+
+    it('lists a course among the room\'s courses, never as its workshop', function () {
+      const space = directory().spaces.find((s) => s.spaceId === 'big');
+      assert.deepStrictEqual(space.courses, ['lordagskurser']);
+      assert.strictEqual(space.workshop, undefined);
+    });
+  });
+
   describe('selection', function () {
     it('publishes only established and trial workshops', function () {
       assert.deepStrictEqual(PUBLIC_WORKSHOP_STATUSES, ['established', 'trial']);

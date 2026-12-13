@@ -113,6 +113,11 @@ export const models = {
     comment: { label: "Comment", type: String, max: 200, optional: true },
     // The event a purchase pays for, when the buyer chose one (common/server/activities/eventPayments.js).
     eventId: { label: "Event", type: String, max: 50, optional: true },
+    // A course semester's fee: the semester, and whom the purchase pays for
+    // (one each, the amount the price times their number).
+    courseSemesterId: { label: "Course semester", type: String, max: 50, optional: true },
+    participantIds: { label: "Pays for", type: Array, optional: true },
+    "participantIds.$": { type: String, max: 50 },
     errorCode: { label: "Error code", type: String, max: 20, optional: true },
     errorMessage: { label: "Error message", type: String, max: 200, optional: true },
   },
@@ -591,6 +596,11 @@ export const models = {
     comment: { label: "Buyer comment", type: String, max: 200, optional: true },
     // The event a purchase pays for, carried over from the initiated payment.
     eventId: { label: "Event", type: String, max: 50, optional: true, autoform: { readonly: true } },
+    // A course semester's fee, carried over from the initiated payment: the
+    // semester, and whom it pays for (common/server/courses/enrolments.js).
+    courseSemesterId: { label: "Course semester", type: String, max: 50, optional: true, autoform: { readonly: true } },
+    participantIds: { label: "Pays for", type: Array, optional: true, autoform: { omit: true } },
+    "participantIds.$": { type: String, max: 50 },
   },
   lockusers: {
     name: { label: "Member", type: String, max: 40 },
@@ -1446,13 +1456,14 @@ export const models = {
     kind: {
       label: "Kind",
       type: String,
-      allowedValues: ["workshop", "areaOfInterest"],
+      allowedValues: ["workshop", "areaOfInterest", "course"],
       defaultValue: "workshop",
       autoform: {
         type: "select",
         options: [
           { label: "Workshop (verkstad)", value: "workshop" },
           { label: "Area of interest (intresseområde)", value: "areaOfInterest" },
+          { label: "Course (kursverksamhet)", value: "course" },
         ],
       },
     },
@@ -1984,6 +1995,39 @@ export const models = {
     stateChangedAt: { type: Date },
     // When the member last gave up a seat: they may not sign up again at once (registerAgainAt).
     seatReleasedAt: { type: Date, optional: true },
+    // Marked as come at an event of a course, from the semester's participants,
+    // without having signed up: it holds no seat, and taking it back removes it.
+    roster: { type: Boolean, optional: true },
+  },
+  // A semester (termin) of a course (a workshop of kind course): one enrols in
+  // the course for it as a whole (common/server/courses/). Without a store
+  // item it is free.
+  semester: {
+    courseId: { type: String, max: 50 },
+    name: { type: Object },
+    "name.sv": { type: String, max: 100 },
+    "name.en": { type: String, max: 100, optional: true },
+    start: { type: Date },
+    end: { type: Date },
+    storeItemId: { type: String, max: 50, optional: true },
+    enrolmentOpen: { type: Boolean, optional: true },
+    createdAt: { type: Date },
+    updatedAt: { type: Date, optional: true },
+  },
+  // One member enrolled in a course for a semester. Enrolling is apart from
+  // paying: the payment is joined to it when it comes in (`paymentId`); one
+  // who cannot afford it still goes, and may have the fee waived (seen only by
+  // the course's steering group and admin).
+  courseEnrolment: {
+    semesterId: { type: String, max: 50 },
+    courseId: { type: String, max: 50 },
+    memberId: { type: String, max: 50 },
+    // Who enrolled them: themselves, or the payer of their family.
+    payerMemberId: { type: String, max: 50, optional: true },
+    paymentId: { type: String, max: 50, optional: true },
+    feeWaived: { type: Boolean, optional: true },
+    enrolledAt: { type: Date },
+    enrolledBy: { type: String, max: 50, optional: true },
   },
   // A calendar event of a removed event, to be removed from the calendar too.
   calendarRemoval: {

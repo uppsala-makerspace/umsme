@@ -62,12 +62,13 @@ Meteor.methods({
       bySpace[spaceDbId] = bySpace[spaceDbId] || { workshops: [], areasOfInterest: [], groups: [] };
       bySpace[spaceDbId][kind].push(entry);
     };
-    // Areas of interest share the collection but never become a space's hero:
-    // they span several spaces and live in other workshops' rooms.
+    // Areas of interest and courses share the collection but never become a
+    // space's hero: they span several spaces and live in other workshops' rooms.
     for (const workshop of await Workshops.find(linkSelector).fetchAsync()) {
-      const kind = workshop.kind === "areaOfInterest" ? "areasOfInterest" : "workshops";
+      const kind = ["areaOfInterest", "course"].includes(workshop.kind) ? "areasOfInterest" : "workshops";
       const entry = {
         _id: workshop._id,
+        kind: workshop.kind || "workshop",
         name: workshop.name,
         description: workshop.description,
         status: workshop.status,
