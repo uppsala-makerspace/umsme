@@ -1,4 +1,5 @@
 import React from "react";
+import { ChevronDownIcon, ChevronUpIcon } from "@heroicons/react/24/outline";
 
 // The heading bands: light blue for an activity, light green for an event,
 // in forms and read views alike, so the two, alike as they are, are told
@@ -13,16 +14,34 @@ const BANDS = {
  * so a long page reads in parts and the heading stands apart from bold
  * labels. `kind` is what it is about, "activity" or "event"; `actions` sit
  * at the band's right. In a form the fields keep their own space below
- * (`form`); elsewhere the card pads all round.
+ * (`form`); elsewhere the card pads all round. With `onToggle` the band is a
+ * button that folds the card out and in (`open`), showing its content only
+ * when out.
  */
-const Card = ({ title, kind = "event", actions, form = false, children }) => (
-  <section className="mb-4 rounded-lg bg-white border border-gray-200 overflow-hidden">
-    <div className={`flex items-center gap-2 px-4 py-2 border-b ${BANDS[kind]}`}>
-      <h3 className="m-0 text-sm font-semibold uppercase tracking-wider">{title}</h3>
-      {actions && <div className="ml-auto flex items-center gap-2 whitespace-nowrap">{actions}</div>}
-    </div>
-    <div className={form ? "p-4 pb-0" : "p-4"}>{children}</div>
-  </section>
-);
+const Card = ({ title, kind = "event", actions, form = false, open = true, onToggle = null, children }) => {
+  const Chevron = open ? ChevronUpIcon : ChevronDownIcon;
+  const heading = "m-0 text-sm font-semibold uppercase tracking-wider";
+  return (
+    <section className="mb-4 rounded-lg bg-white border border-gray-200 overflow-hidden">
+      {onToggle ? (
+        <div className={`${open ? "border-b" : ""} ${BANDS[kind]}`}>
+          <h3 className="m-0">
+            <button type="button" onClick={onToggle} aria-expanded={open}
+              className={`w-full flex items-center gap-2 px-4 py-2 bg-transparent border-0 text-left cursor-pointer [color:inherit] ${heading}`}>
+              {title}
+              <Chevron className="ml-auto w-5 h-5" aria-hidden="true" />
+            </button>
+          </h3>
+        </div>
+      ) : (
+        <div className={`flex items-center gap-2 px-4 py-2 border-b ${BANDS[kind]}`}>
+          <h3 className={heading}>{title}</h3>
+          {actions && <div className="ml-auto flex items-center gap-2 whitespace-nowrap">{actions}</div>}
+        </div>
+      )}
+      {open && <div className={form ? "p-4 pb-0" : "p-4"}>{children}</div>}
+    </section>
+  );
+};
 
 export default Card;

@@ -7,7 +7,7 @@ import { recordChange } from '/imports/common/server/auditLog';
 import {
   HOLDING, PENDING, resolveEvent, registrationOpen, statusFor, seatsLeft,
   mayWithdraw, mayTakeSeat, mayCheckIn, checkInApplies, checkInWindow, checkInClosed, lastCallDue, takesRegistrations, registerAgainAt,
-  attendanceOpen, hasStarted, attendanceClosable, attendanceReopenable,
+  attendanceOpen, hasStarted, attendanceClosable, attendanceReopenable, labOnly,
 } from '/imports/common/lib/activityRules';
 import { Certificates } from '/imports/common/collections/certificates';
 import { canCertify } from '/imports/common/server/certificates/canCertify';
@@ -15,6 +15,7 @@ import { Attestations } from '/imports/common/collections/attestations';
 import { findMissingPrerequisites, metCertificateIds } from '/imports/common/lib/rules';
 import { Members } from '/imports/common/collections/members';
 import { hasValidCertificate } from './certificates';
+import { hasLabNow } from './eventPayments';
 import * as notify from './notify';
 import { courseIdOfEvent, semesterOfEvent, isEnrolled } from '/imports/common/server/courses/courses';
 
@@ -102,8 +103,8 @@ const offerFreedSeats = async (eventId, freed) => {
  * event was called off and on again, signs up anew.
  *
  * @param {{ info?: string, userId: string, override?: boolean }} options
- *   With `override` (board/admin adding someone) neither the certificate nor
- *   the information is asked for, and it may be after the event's day.
+ *   With `override` (board/admin adding someone) neither the certificate, the
+ *   lab membership (participants lab) nor the information is asked for, and it may be after the event's day.
  *   Others may sign up until the end of the day the event starts
  *   (registrationOpen), after the start for a seat only.
  * @returns {Promise<string>} the registration's state: approved, checkedIn or queued
@@ -119,6 +120,9 @@ export const register = async (eventId, memberId, { info = '', userId, override 
   if (!override && resolved.infoRequired && !text) throw new Meteor.Error('info-required', 'The event asks for some information');
   if (!override && resolved.requiredCertificateId && !(await hasValidCertificate(memberId, resolved.requiredCertificateId, now))) {
     throw new Meteor.Error('certificate-required', 'The event asks for a certificate you do not hold');
+  }
+  if (!override && labOnly(resolved) && !(await hasLabNow(await Members.findOneAsync(memberId), now))) {
+    throw new Meteor.Error('lab-required', 'The event is for lab members only');
   }
   const existing = await EventRegistrations.findOneAsync({ eventId, memberId });
   if (existing && [...PENDING, 'attended'].includes(existing.state)) {

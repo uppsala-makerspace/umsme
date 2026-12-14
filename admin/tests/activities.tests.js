@@ -49,10 +49,13 @@ describe('activities and events', function () {
 
   describe('activities', function () {
     it('creates, updates and records an activity', async function () {
-      const id = await createActivity({ name: { sv: ' Intro ', en: '' }, groupId, durationMinutes: 90, membersOnly: false }, { userId });
+      const id = await createActivity({ name: { sv: ' Intro ', en: '' }, groupId, durationMinutes: 90, participants: 'anyone' }, { userId });
       const created = await Activities.findOneAsync(id);
       assert.deepStrictEqual(created.name, { sv: 'Intro' });
-      assert.strictEqual(created.membersOnly, false);
+      assert.strictEqual(created.participants, 'anyone');
+      // Only anyone, members or lab members; none is anyone on an activity.
+      await rejects(createActivity({ name: { sv: 'Fel' }, participants: 'everyone' }, { userId }), 'bad-participants');
+      assert.strictEqual((await Activities.findOneAsync(await createActivity({ name: { sv: 'Ingen' } }, { userId }))).participants, 'anyone');
       assert.strictEqual(created.hostsPublished, false, 'an activity says yes or no: unset is no');
       assert.strictEqual(created.createdBy, userId);
       await updateActivity(id, { name: { sv: 'Intro', en: 'Intro' }, groupId }, { userId, expectedUpdatedAt: created.updatedAt });
@@ -134,10 +137,10 @@ describe('activities and events', function () {
     });
 
     it('leaves what is not set to the activity', async function () {
-      const id = await createEvent({ activityId, start, membersOnly: null, published: false, hostsPublished: true }, member);
+      const id = await createEvent({ activityId, start, participants: null, published: false, hostsPublished: true }, member);
       const event = await Events.findOneAsync(id);
       assert.strictEqual(event.name, undefined);
-      assert.strictEqual('membersOnly' in event, false);
+      assert.strictEqual('participants' in event, false);
       assert.strictEqual('language' in event, false);
       assert.strictEqual('hostsPublished' in (await Events.findOneAsync(await createEvent({ activityId, start, hostsPublished: null }, member))), false);
       assert.strictEqual(event.hostsPublished, true);
@@ -207,5 +210,41 @@ describe('activities and events', function () {
       await Workshops.removeAsync(workshopId);
       await removeCategory(id, { userId });
     });
+  });
+});
+
+describe('participants migration', function () {
+  const mig = 'partmig-';
+  after(async function () {
+    await Activities.rawCollection().deleteMany({ _id: { $regex: `^${mig}` } });
+    await Events.rawCollection().deleteMany({ _id: { $regex: `^${mig}` } });
+  });
+
+  it('makes membersOnly participants: on an activity always, on an event only where it had its own', async function () {
+    const { membersOnlyToParticipants } = await import('../server/migrations');
+    const activities = Activities.rawCollection();
+    const events = Events.rawCollection();
+    await activities.insertMany([
+      { _id: `${mig}yes`, name: { sv: 'Ja' }, membersOnly: true },
+      { _id: `${mig}no`, name: { sv: 'Nej' }, membersOnly: false },
+      { _id: `${mig}none`, name: { sv: 'Inget' } },
+      { _id: `${mig}lab`, name: { sv: 'Labb' }, participants: 'lab' },
+    ]);
+    await events.insertMany([
+      { _id: `${mig}eyes`, start: new Date(), membersOnly: true },
+      { _id: `${mig}eno`, start: new Date(), membersOnly: false },
+      { _id: `${mig}enone`, start: new Date() },
+    ]);
+    await membersOnlyToParticipants();
+    const of = async (collection, id) => collection.findOne({ _id: `${mig}${id}` });
+    assert.strictEqual((await of(activities, 'yes')).participants, 'members');
+    assert.strictEqual((await of(activities, 'no')).participants, 'anyone');
+    assert.strictEqual((await of(activities, 'none')).participants, 'anyone');
+    assert.strictEqual((await of(activities, 'lab')).participants, 'lab');
+    assert.strictEqual('membersOnly' in (await of(activities, 'yes')), false);
+    assert.strictEqual((await of(events, 'eyes')).participants, 'members');
+    assert.strictEqual((await of(events, 'eno')).participants, 'anyone');
+    assert.strictEqual('participants' in (await of(events, 'enone')), false);
+    assert.strictEqual('membersOnly' in (await of(events, 'eno')), false);
   });
 });

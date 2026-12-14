@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { localized } from "/imports/common/lib/groupRules";
 import { TextField, SelectField, CheckField, ClockField, Row, Card } from "./fields";
 import { usualMinutes } from "/imports/common/lib/activityValues";
-import { LANGUAGES } from "/imports/common/lib/activityRules";
+import { LANGUAGES, PARTICIPANTS } from "/imports/common/lib/activityRules";
 import { LANGUAGE_KEYS } from "./languages";
 
 /**
@@ -64,7 +64,6 @@ const SharedFields = ({ values, onChange, choices, inherited = null, event = fal
     const name = workshopName(groupWorkshops[values.groupId]);
     return name ? t("activityFieldFromGroup", { value: name }) : t("activityFieldNone");
   };
-  const flag = (name, label) => <FlagField name={name} label={label} values={values} onChange={onChange} inherited={inherited} event={event} />;
 
   const certificates = choices.certificates || [];
   // The web shop's items on sale, with their price.
@@ -122,7 +121,11 @@ const SharedFields = ({ values, onChange, choices, inherited = null, event = fal
         </Row>
       </Card>
       <Card title={t("formCardWho")} kind={kind}>
-        {flag("membersOnly", t("activityFieldMembersOnly"))}
+        {/* Who may take part: anyone, members, or lab members (always members too). On an event, empty is the activity's. */}
+        <SelectField id="activity-participants" label={t("activityFieldParticipants")} hint={t("activityFieldParticipantsHint")}
+          value={values.participants || (inherited ? "" : "anyone")} onChange={set("participants")}
+          empty={inherited ? t("activityFieldAsActivity", { value: t(`activityParticipants_${inherited.participants || "anyone"}`) }) : undefined}
+          options={PARTICIPANTS.map((p) => ({ value: p, label: t(`activityParticipants_${p}`) }))} />
         <SelectField id="activity-requiredCertificateId" label={t("registrationFieldCertificate")} hint={t("registrationFieldCertificateHint")}
           value={values.requiredCertificateId} onChange={set("requiredCertificateId")}
           empty={none("requiredCertificateId", certificates, "registrationFieldCertificateNone")} options={options(certificates)} />

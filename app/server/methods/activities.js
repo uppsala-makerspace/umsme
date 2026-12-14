@@ -37,10 +37,11 @@ import {
   withGroupWorkshop,
   hasStarted,
   storeItemFor,
+  labOnly,
 } from "/imports/common/lib/activityRules";
 import { StoreItems } from "/imports/common/collections/storeItems";
 import { loadGroupWorkshops, atWorkshopSelector } from "/imports/common/server/activities/groupWorkshops";
-import { eventPayers, eventPrices, eventPaymentFor } from "/imports/common/server/activities/eventPayments";
+import { eventPayers, eventPrices, eventPaymentFor, hasLabNow } from "/imports/common/server/activities/eventPayments";
 import {
   register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, reopenAttendance, addAttendee, certificateRequestFor,
 } from "/imports/common/server/activities/registrations";
@@ -230,7 +231,7 @@ const described = (doc, lookup) => ({
   slackChannel: doc.slackChannel || null,
   contactEmail: doc.contactEmail || null,
   durationMinutes: doc.durationMinutes ?? null,
-  membersOnly: !!doc.membersOnly,
+  participants: doc.participants || "anyone",
   // Only when one signs up: the certificate one must hold to.
   requiredCertificate: (doc.registration || "none") !== "none" && doc.requiredCertificateId
     ? { _id: doc.requiredCertificateId, name: lookup.certificates.get(doc.requiredCertificateId) || null }
@@ -319,6 +320,8 @@ const registrationView = async (event, activity, who, now = new Date()) => {
     certificate: certificate
       ? { _id: certificate._id, name: certificate.name, held: await hasValidCertificate(member._id, certificate._id, now) }
       : null,
+    // For lab members only: whether the member has a current lab membership.
+    lab: labOnly(resolved) ? { held: await hasLabNow(member, now) } : null,
     checkIn: window ? { opens: window.opens, closes: window.closes } : null,
     // Only one with a paid membership signs up, accepted by the board or not yet (board and admin always).
     member: mayRegister,
@@ -515,7 +518,7 @@ const SharedFields = {
   durationMinutes: Num,
   memberStoreItemId: Text,
   nonMemberStoreItemId: Text,
-  membersOnly: Flag,
+  participants: Text,
   published: Flag,
   hostsPublished: Flag,
   registration: Text,
@@ -630,6 +633,24 @@ Meteor.methods({
       // event of it inherits.
       own: activity,
     };
+  },
+
+  /**
+   * A page of an activity's past events, latest first: those over before
+   * today (Swedish time), where its upcoming ones (activities.get) end, so
+   * that none is in both. Cancelled ones too, marked. `more` tells whether
+   * there are others.
+   */
+  "activities.pastEvents": async (activityId, skip) => {
+    check(activityId, String);
+    check(skip, Match.Integer);
+    const who = await caller();
+    await getActivity(activityId);
+    const found = await Events.find(
+      { activityId, end: { $lt: zonedDayAt(new Date()) } },
+      { sort: { start: -1 }, skip: Math.max(0, skip), limit: EVENTS_PAGE + 1 },
+    ).fetchAsync();
+    return { events: await eventViews(found.slice(0, EVENTS_PAGE), who.member._id), more: found.length > EVENTS_PAGE };
   },
 
   /** One event, its hosts, and what the caller may do with it. */

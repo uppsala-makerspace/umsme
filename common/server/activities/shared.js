@@ -5,7 +5,7 @@ import { Spaces } from '/imports/common/collections/spaces';
 import { Categories } from '/imports/common/collections/categories';
 import { Certificates } from '/imports/common/collections/certificates';
 import { StoreItems } from '/imports/common/collections/storeItems';
-import { REGISTRATIONS, CHECK_INS, LANGUAGES } from '/imports/common/lib/activityRules';
+import { REGISTRATIONS, CHECK_INS, LANGUAGES, PARTICIPANTS } from '/imports/common/lib/activityRules';
 import { parseClock } from '/imports/common/lib/days';
 import { setEntityImage, clearEntityImage } from '/imports/common/server/entityImage';
 import { recordChange } from '/imports/common/server/auditLog';
@@ -39,6 +39,9 @@ const positive = (value, what, { integer = false } = {}) => {
 export const sharedChanges = async (fields, { inherit }) => {
   const language = text(fields.language);
   if (language && !LANGUAGES.includes(language)) throw new Meteor.Error('bad-language', `Unknown language "${language}"`);
+  // On an activity always stored (none is anyone); on an event none is the activity's.
+  const participants = text(fields.participants) || (inherit ? null : 'anyone');
+  if (participants && !PARTICIPANTS.includes(participants)) throw new Meteor.Error('bad-participants', `Unknown participants "${participants}"`);
   const durationMinutes = positive(fields.durationMinutes, 'The duration', { integer: true });
   if (durationMinutes === 0) throw new Meteor.Error('bad-value', 'The duration must be at least a minute');
   const flag = (value) => (inherit && (value === undefined || value === null) ? null : !!value);
@@ -55,7 +58,7 @@ export const sharedChanges = async (fields, { inherit }) => {
     durationMinutes,
     memberStoreItemId: await exists(StoreItems, text(fields.memberStoreItemId), 'store-item'),
     nonMemberStoreItemId: await exists(StoreItems, text(fields.nonMemberStoreItemId), 'store-item'),
-    membersOnly: flag(fields.membersOnly),
+    participants,
     published: flag(fields.published),
     hostsPublished: flag(fields.hostsPublished),
     ...(await registrationChanges(fields, { inherit, flag })),

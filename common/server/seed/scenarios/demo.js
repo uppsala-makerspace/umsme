@@ -369,7 +369,7 @@ export const buildDemo = async ({ random, people, now }) => {
       en: 'Safety, machines and routines in the wood workshop. After it you may use the workshop’s hand tools.',
     },
     groupId: steeringGroups.wood, workshopId: workshops.wood, spaceId: spaces.wood, categoryId: courses, language: 'svOrEn',
-    durationMinutes: 120, startsAt: '18:00', endsAt: '20:00', membersOnly: true, published: true, hostsPublished: true, slackChannel: '#traverkstaden',
+    durationMinutes: 120, startsAt: '18:00', endsAt: '20:00', participants: 'members', published: true, hostsPublished: true, slackChannel: '#traverkstaden',
     // Held by those who run the workshop, not by every member of the group.
     eventBookers: 'activityEditors',
     // Six seats, a queue, and checking in the day before (the default window).
@@ -406,7 +406,7 @@ export const buildDemo = async ({ random, people, now }) => {
   const fika = {
     name: { sv: 'Pysselfika', en: 'Craft fika' },
     description: { sv: 'Ta med ett projekt och fika med andra medlemmar.', en: 'Bring a project and have fika with other members.' },
-    groupId: premisesGroup, spaceId: spaces.big, categoryId: social, language: 'svAndEn', durationMinutes: 180, startsAt: '14:00', endsAt: '17:00', membersOnly: false, published: true, hostsPublished: true,
+    groupId: premisesGroup, spaceId: spaces.big, categoryId: social, language: 'svAndEn', durationMinutes: 180, startsAt: '14:00', endsAt: '17:00', participants: 'anyone', published: true, hostsPublished: true,
     // Signing up is possible, so that the hosts know roughly how many come.
     registration: 'optional',
   };
@@ -419,7 +419,7 @@ export const buildDemo = async ({ random, people, now }) => {
   const openEvening = {
     name: { sv: 'Öppet hus', en: 'Open house' },
     description: { sv: 'Kom och se lokalen och träffa medlemmar.', en: 'Come and see the premises and meet members.' },
-    spaceId: spaces.big, durationMinutes: 150, membersOnly: false, published: true,
+    spaceId: spaces.big, durationMinutes: 150, participants: 'anyone', published: true,
   };
   openEvening._id = await makeActivity({ ...openEvening, createdAt: days(-300) });
   await makeEvent({ activity: openEvening, start: at(-60, 18), hostMemberIds: [personas.board._id], createdAt: days(-80) });
@@ -432,12 +432,21 @@ export const buildDemo = async ({ random, people, now }) => {
     name: { sv: 'Laserintroduktion', en: 'Laser cutter introduction' },
     description: { sv: 'Gå igenom laserskäraren med en av de laseransvariga, som ger dig intyget efteråt.', en: 'Go through the laser cutter with one of its keepers, who gives you the certificate afterwards.' },
     groupId: laserGroup, spaceId: spaces.wood, categoryId: courses, durationMinutes: 90,
-    membersOnly: true, published: true, registration: 'required', maxSeats: 4, requiredCertificateId: intro,
+    participants: 'members', published: true, registration: 'required', maxSeats: 4, requiredCertificateId: intro,
     targetCertificateId: laser,
   };
   laserIntro._id = await makeActivity({ ...laserIntro, createdAt: days(-30) });
   const laserEvent = await makeEvent({ activity: laserIntro, start: at(6, 18), hostMemberIds: [personas.steering._id], createdAt: days(-10) });
   await makeRegistration(laserEvent, personas.base._id, { at: days(-1) });
+  // An evening at the CNC mill, for lab members only: base, without lab, may not sign up.
+  const millEvening = {
+    name: { sv: 'CNC-kväll', en: 'CNC evening' },
+    description: { sv: 'Fräsa egna projekt med hjälp av fräsansvariga. Kräver labbmedlemskap.', en: 'Mill your own projects with help from the mill keepers. Lab membership required.' },
+    groupId: steeringGroups.metal, workshopId: workshops.metal, categoryId: courses, durationMinutes: 180,
+    participants: 'lab', published: true, registration: 'required', maxSeats: 6,
+  };
+  millEvening._id = await makeActivity({ ...millEvening, createdAt: days(-20) });
+  await makeEvent({ activity: millEvening, start: at(9, 18), createdAt: days(-6) });
   const weldingCourse = await makeActivity({
     name: { sv: 'Svetskurs', en: 'Welding course' }, groupId: steeringGroups.metal, workshopId: workshops.metal,
     categoryId: courses, durationMinutes: 240, published: false, createdAt: days(-10),
@@ -447,7 +456,7 @@ export const buildDemo = async ({ random, people, now }) => {
   for (const member of pickMembers(active, 6, [personas.member._id])) await makeInterest(weldingCourse, member._id, days(-random.int(1, 9)));
   await makeEvent({
     name: { sv: 'Städdag', en: 'Cleaning day' }, groupId: premisesGroup, spaceId: spaces.big,
-    description: { sv: 'Vi städar lokalen tillsammans. Fika bjuds på.' }, membersOnly: false, published: true, hostsPublished: true,
+    description: { sv: 'Vi städar lokalen tillsammans. Fika bjuds på.' }, participants: 'anyone', published: true, hostsPublished: true,
     start: at(24, 10), durationMinutes: 300, hostMemberIds: premisesMembers.slice(0, 2), createdAt: days(-7),
   });
   log('4 activities and their events');

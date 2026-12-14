@@ -6,9 +6,9 @@ export const workshopOptions = [{ value: 'w1', label: 'Träverkstaden' }, { valu
 export const spaceOptions = [{ value: 's1', label: 'Träverkstaden (Floor 1)' }, { value: 's2', label: 'Stora rummet (Floor 1)' }];
 export const intro = {
   _id: 'a1', name: { sv: 'Introduktion träverkstaden', en: 'Woodshop introduction' }, description: { sv: 'Säkerhet och maskiner.' },
-  groupId: 'g1', categoryId: 'c1', workshopId: 'w1', spaceId: 's1', durationMinutes: 120, membersOnly: true, published: true,
+  groupId: 'g1', categoryId: 'c1', workshopId: 'w1', spaceId: 's1', durationMinutes: 120, participants: 'members', published: true,
 };
-export const fika = { _id: 'a2', name: { sv: 'Pysselfika' }, groupId: 'g2', categoryId: 'c2', durationMinutes: 180, membersOnly: false };
+export const fika = { _id: 'a2', name: { sv: 'Pysselfika' }, groupId: 'g2', categoryId: 'c2', durationMinutes: 180, participants: 'anyone' };
 export const activities = [intro, fika];
 const at = (d, h) => new Date(2026, 10, d, h, 0);
 export const now = new Date(2026, 10, 10, 12, 0);

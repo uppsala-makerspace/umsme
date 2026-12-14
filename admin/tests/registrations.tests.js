@@ -1,5 +1,6 @@
 import assert from 'assert';
 import { Members } from '/imports/common/collections/members';
+import { Memberships } from '/imports/common/collections/memberships';
 import { zonedDayAt } from '/imports/common/lib/days';
 import { Activities } from '/imports/common/collections/activities';
 import { Events } from '/imports/common/collections/events';
@@ -42,6 +43,7 @@ const cleanup = async () => {
   await Certificates.removeAsync({ 'name.sv': { $regex: `^${prefix}` } });
   await Messages.removeAsync({ member: { $in: members } });
   await Members.removeAsync({ _id: { $in: members } });
+  await Memberships.removeAsync({ mid: { $in: members } });
   await AuditLog.removeAsync({ userId });
 };
 
@@ -168,6 +170,35 @@ describe('event registrations', function () {
     assert.strictEqual((await EventRegistrations.findOneAsync({ eventId: id, memberId: a })).info, 'Allergi');
     // Board or admin adding someone asks for neither.
     assert.strictEqual(await register(id, b, { userId, override: true }), 'approved');
+  });
+
+  it('for lab members only, asks for a current lab membership, also of a family member', async function () {
+    const DAY = 24 * HOUR;
+    const membership = (mid, labDays) => Memberships.insertAsync({
+      mid, start: new Date(Date.now() - 300 * DAY), type: 'labandmember', amount: 1,
+      memberend: new Date(Date.now() + 60 * DAY), labend: new Date(Date.now() + labDays * DAY),
+    });
+    await membership(c, 30);
+    await membership(d, -1);
+    // Lilla (b) is of c's family, and has c's lab membership.
+    await Members.updateAsync(b, { $set: { infamily: c } });
+    try {
+      const id = await makeEvent({ participants: 'lab' });
+      await rejects(register(id, a, { userId }), 'lab-required');
+      await rejects(register(id, d, { userId }), 'lab-required');
+      assert.strictEqual(await register(id, c, { userId }), 'approved');
+      assert.strictEqual(await register(id, b, { userId }), 'approved');
+      // Board or admin adding someone does not ask for it.
+      assert.strictEqual(await register(id, a, { userId, override: true }), 'approved');
+      // An event of an activity for lab members only is too, unless it says otherwise.
+      const activityId = await createActivity({ name: { sv: `${prefix}Labbkväll` }, durationMinutes: 60, registration: 'required', participants: 'lab' }, { userId });
+      const of = await createEvent({ activityId, start: inHours(48) }, board);
+      await rejects(register(of, d, { userId }), 'lab-required');
+      const open = await createEvent({ activityId, start: inHours(48), participants: 'anyone' }, board);
+      assert.strictEqual(await register(open, d, { userId }), 'approved');
+    } finally {
+      await Members.updateAsync(b, { $unset: { infamily: '' } });
+    }
   });
 
   it('takes no registrations without registration, or after the day it starts', async function () {

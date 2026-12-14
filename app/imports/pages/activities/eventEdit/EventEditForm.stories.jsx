@@ -9,7 +9,7 @@ const Editable = ({ values: initial, ...props }) => {
   return <EventEditForm {...props} values={values} onChange={(f, v) => setValues((c) => ({ ...c, [f]: v }))} />;
 };
 
-const activity = { _id: "a1", name: { sv: "Introduktion träverkstaden", en: "Wood workshop introduction" }, description: { sv: "Säkerhet och maskiner." }, groupId: "g1", categoryId: "c1", workshopId: "w1", durationMinutes: 120, membersOnly: true };
+const activity = { _id: "a1", name: { sv: "Introduktion träverkstaden", en: "Wood workshop introduction" }, description: { sv: "Säkerhet och maskiner." }, groupId: "g1", categoryId: "c1", workshopId: "w1", durationMinutes: 120, participants: "members" };
 const stored = { activityId: "a1", groupId: "g1", start: new Date(2026, 10, 19, 18), end: new Date(2026, 10, 19, 20), status: "confirmed", hostMemberIds: ["m1"] };
 
 export default {

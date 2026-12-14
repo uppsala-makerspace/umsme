@@ -144,6 +144,7 @@ entry of kind `activity` has fields of its own instead of `status`, `categories`
   "durationMinutes": 120,
   "cost": 50,
   "memberCost": 30,
+  "participants": "members",
   "membersOnly": true,
   "registration": "required",
   "seats": 8,
@@ -167,7 +168,8 @@ entry of kind `activity` has fields of its own instead of `status`, `categories`
 | `durationMinutes` | number    | How long an event usually lasts. |
 | `cost`            | number    | What taking part costs in kronor for anyone who is not a member: the price of its web shop item for non-members. Absent when free, or when one pays an amount of one's own choosing. |
 | `memberCost`      | number    | The same for members, from its web shop item for members. Absent when free for members, or an amount of one's own choosing. |
-| `membersOnly`     | boolean   | Whether only members may take part. |
+| `participants`    | string    | Who may take part: `anyone`, `members`, or `lab` (only those with a current lab membership, who are always members too). |
+| `membersOnly`     | boolean   | Whether only members may take part: `participants` is `members` or `lab`. |
 | `registration`    | string    | Whether one signs up: `required`, `optional` or `none`. What its events have unless an event says otherwise. |
 | `seats`           | number    | How many may sign up for an event, unless an event says otherwise. Absent when there is no sign-up or no limit. |
 | `events`          | array     | Its events from now on, soonest first. Absent when none is planned. |
@@ -190,7 +192,7 @@ whoever planned to come can see it is off. An event has a `name`, a `space` or a
 Events that belong to no activity, such as a cleaning day or the annual
 meeting, from now on and soonest first. They describe themselves with the
 fields an activity has (`name`, `text`, `image`, `category`, `language`, `workshop`,
-`group`, `space`, `cost`, `memberCost`, `membersOnly`, `registration`), plus `start`, `end`,
+`group`, `space`, `cost`, `memberCost`, `participants`, `membersOnly`, `registration`), plus `start`, `end`,
 `status`, `seats` and `seatsLeft` as for an activity's events, and, when set to
 show them, `hosts`.
 Their `id` is made from the Swedish name and the day, e.g.

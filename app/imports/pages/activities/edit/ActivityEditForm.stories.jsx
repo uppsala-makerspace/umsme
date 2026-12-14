@@ -9,7 +9,7 @@ const Editable = ({ values: initial, ...props }) => {
   return <ActivityEditForm {...props} values={values} onChange={(f, v) => setValues((c) => ({ ...c, [f]: v }))} />;
 };
 
-const stored = { name: { sv: "Introduktion träverkstaden" }, description: { sv: "Säkerhet och maskiner." }, groupId: "g1", categoryId: "c1", durationMinutes: 120, membersOnly: true };
+const stored = { name: { sv: "Introduktion träverkstaden" }, description: { sv: "Säkerhet och maskiner." }, groupId: "g1", categoryId: "c1", durationMinutes: 120, participants: "members" };
 
 export default {
   title: "Pages/Activities/ActivityEditForm",

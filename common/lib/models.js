@@ -55,7 +55,10 @@ const activityFields = ({ required }) => ({
   // others pay with; none is free for that group (storeItemFor in activityRules.js).
   memberStoreItemId: { label: "Web shop item for members", type: String, max: 50, optional: true },
   nonMemberStoreItemId: { label: "Web shop item for non-members", type: String, max: 50, optional: true },
-  membersOnly: { label: "For members only", type: Boolean, optional: true },
+  // Who may take part: anyone, members, or lab members (always members too);
+  // for lab members signing up is refused without a current lab membership
+  // (registrations.js), unless board or admin adds them. PARTICIPANTS.
+  participants: { label: "Who may take part", type: String, allowedValues: ["anyone", "members", "lab"], optional: true },
   published: { label: "Shown on the website", type: Boolean, optional: true },
   // Whether the hosts' first names go to the website with the event; never
   // anything else about them. Unset means no.

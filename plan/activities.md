@@ -97,7 +97,7 @@ regler (överskrivning, kapacitet, kö, incheckning, behörighet) i
 | `minSeats`, `maxSeats` | Number, optional | eventet kan skriva över |
 | `memberStoreItemId` | String, optional | vara i webbshoppen för medlemmar; saknas: gratis |
 | `nonMemberStoreItemId` | String, optional | vara i webbshoppen för övriga; saknas: gratis |
-| `membersOnly` | Boolean | visningsuppgift för aktiviteter *utan* anmälan; anmälan förutsätter alltid medlemskap |
+| `participants` | `anyone \| members \| lab` | vem som får delta; `members` är en visningsuppgift (anmälan förutsätter alltid medlemskap), `lab` kräver giltigt labbmedlemskap vid anmälan (styrelse/admin kan ändå lägga till); labbmedlemmar är alltid medlemmar |
 | `registration` | `none \| optional \| required` | "ingen / kan / måste anmäla sig" |
 | `queueAllowed` | Boolean | kö när fullt |
 | `infoRequired`, `infoPlaceholder` | Boolean, String | samma mönster som webbshoppens `commentRequired`/`commentPlaceholder` |

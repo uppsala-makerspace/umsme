@@ -2616,6 +2616,10 @@ video {
   clip-path: polygon(50% 0%,100% 100%,0% 100%);
 }
 
+.\[color\:inherit\] {
+  color: inherit;
+}
+
 body {
   background-color: #f0efef;
 }

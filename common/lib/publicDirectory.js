@@ -10,7 +10,7 @@
  */
 import { withUniqueSlugs } from "./slug";
 import { SPACE_COLORS, spaceColorName } from "./spaceColors";
-import { resolveEvent, REGISTRATIONS, seatsLeft, publishedHostNames, groupWorkshopIds, withGroupWorkshop } from "./activityRules";
+import { resolveEvent, REGISTRATIONS, seatsLeft, membersOnly, publishedHostNames, groupWorkshopIds, withGroupWorkshop } from "./activityRules";
 
 /**
  * Only workshops and areas of interest that exist for members to use. A forming
@@ -219,7 +219,8 @@ export const buildDirectory = ({
       space: spaceOf(doc.spaceId),
       durationMinutes: doc.durationMinutes ?? null,
       ...costsOf(doc),
-      membersOnly: !!doc.membersOnly,
+      participants: doc.participants || 'anyone',
+      membersOnly: membersOnly(doc),
       registration: registrationOf(doc),
       ...seatsOf(doc),
       events: upcoming.length > 0 ? upcoming : null,
@@ -321,7 +322,8 @@ export const buildDirectory = ({
     group: entryId(e.groupId),
     space: spaceOf(e.spaceId),
     ...costsOf(e),
-    membersOnly: !!e.membersOnly,
+    participants: e.participants || 'anyone',
+    membersOnly: membersOnly(e),
     registration: registrationOf(e),
     ...seatsOf(e, { left: true }),
     hosts: hostsOf(e),

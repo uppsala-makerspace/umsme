@@ -28,6 +28,17 @@ export const hasMembershipNow = async (member) => {
   return type !== 'none';
 };
 
+/**
+ * Whether the member has a current lab membership (memberStatus: a family
+ * dependent through the paying member), as an activity or event for lab
+ * members only asks of those who sign up.
+ */
+export const hasLabNow = async (member, now = new Date()) => {
+  if (!member) return false;
+  const { labEnd } = await memberStatus(member);
+  return !!labEnd && labEnd > now;
+};
+
 const resolvedEvents = async (events) => {
   const activityIds = [...new Set(events.map((e) => e.activityId).filter(Boolean))];
   const activities = new Map((await Activities.find({ _id: { $in: activityIds } }).fetchAsync()).map((a) => [a._id, a]));

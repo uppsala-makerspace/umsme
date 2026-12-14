@@ -11,8 +11,11 @@ import Facts from "../components/Facts";
 import Card from "../components/Card";
 import BelongsTo from "../components/BelongsTo";
 
-/** One activity: what it is, and the times it happens next. */
-const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy, onInterest }) => {
+/**
+ * One activity: what it is, the times it happens next, and, folded out on
+ * demand, those it happened (`past`: { open, loading, events, more }).
+ */
+const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy, onInterest, past = null, onTogglePast, onMorePast }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
 
@@ -81,6 +84,27 @@ const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy
           </ul>
         )}
       </Card>
+      {past && onTogglePast && (
+        <Card title={t("activityPastEvents")} kind="event" open={past.open} onToggle={onTogglePast}>
+          {past.loading && !past.events?.length ? (
+            <Loader />
+          ) : !past.events?.length ? (
+            <p className="text-gray-500 m-0">{t("activitiesNoPast")}</p>
+          ) : (
+            <>
+              <ul className="list-none p-0 m-0">
+                {past.events.map((event) => <EventRow key={event._id} event={event} />)}
+              </ul>
+              {past.more && (
+                <button type="button" onClick={onMorePast} disabled={past.loading}
+                  className="w-full py-2 bg-transparent border-none text-[#5fc86f] hover:text-[#096817] disabled:text-gray-400 cursor-pointer disabled:cursor-default">
+                  {past.loading ? t("loading") : t("eventsLoadMore")}
+                </button>
+              )}
+            </>
+          )}
+        </Card>
+      )}
     </MainContent>
   );
 };
@@ -88,6 +112,9 @@ const ActivityDetail = ({ loading, error, data, slackTeam, slackChannelIds, busy
 ActivityDetail.propTypes = {
   busy: PropTypes.bool,
   onInterest: PropTypes.func,
+  past: PropTypes.shape({ open: PropTypes.bool, loading: PropTypes.bool, events: PropTypes.array, more: PropTypes.bool }),
+  onTogglePast: PropTypes.func,
+  onMorePast: PropTypes.func,
   loading: PropTypes.bool,
   error: PropTypes.string,
   data: PropTypes.object,

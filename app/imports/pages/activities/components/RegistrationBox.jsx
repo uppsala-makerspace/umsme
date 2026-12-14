@@ -44,10 +44,11 @@ const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, on
   const pending = mine && ["approved", "checkedIn", "queued"].includes(mine.state);
   const full = seatsLeft === 0;
   const certificateMissing = !!registration.certificate && !registration.certificate.held;
+  const labMissing = !!registration.lab && !registration.lab.held;
   // At an event of a course, only the semester's participants sign up.
   const course = registration.course || null;
   const notEnrolled = !!course && !course.enrolled;
-  const blocked = certificateMissing || registration.member === false || !!registration.registerAgainAt || notEnrolled;
+  const blocked = certificateMissing || labMissing || registration.member === false || !!registration.registerAgainAt || notEnrolled;
   return (
     <Card
       title={t(registration.required ? "registrationRequired" : "registrationOptional")} kind="event"
@@ -106,6 +107,7 @@ const RegistrationBox = ({ registration, busy, error, onRegister, onWithdraw, on
                 </Link>
               </p>
             )}
+            {labMissing && <p className="m-0 mb-3 text-sm">{t("registrationLacksLab")}</p>}
             {registration.registerAgainAt && (
               <p className="m-0 mb-3 text-sm">{t("registrationAgainLater", { at: at(registration.registerAgainAt, lang) })}</p>
             )}

@@ -36,7 +36,7 @@ const SharedFields = {
   durationMinutes: Num,
   memberStoreItemId: Text,
   nonMemberStoreItemId: Text,
-  membersOnly: Flag,
+  participants: Text,
   published: Flag,
   hostsPublished: Flag,
   registration: Text,

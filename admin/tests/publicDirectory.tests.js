@@ -382,12 +382,12 @@ describe('publicDirectory', function () {
     const ACTIVITIES = [
       {
         _id: 'a1', name: { sv: 'Textilintro', en: 'Textile intro' }, description: { sv: 'Symaskinen.' },
-        published: true, categoryId: 'c1', workshopId: 'w1', groupId: 'g2', spaceId: 's1', durationMinutes: 120, membersOnly: true,
+        published: true, categoryId: 'c1', workshopId: 'w1', groupId: 'g2', spaceId: 's1', durationMinutes: 120, participants: 'members',
         imageFileId: 'img-a1', language: 'sv',
       },
       { _id: 'a2', name: { sv: 'Hemlig kurs' }, published: false },
       // Its workshop is forming, so it is not referred to.
-      { _id: 'a3', name: { sv: 'Glasintro' }, published: true, workshopId: 'w3' },
+      { _id: 'a3', name: { sv: 'Glasintro' }, published: true, workshopId: 'w3', participants: 'lab' },
     ];
     const EVENTS = [
       { _id: 'e1', activityId: 'a1', start: at('2026-11-01T17:00:00Z'), end: at('2026-11-01T19:00:00Z'), status: 'confirmed' },
@@ -417,9 +417,14 @@ describe('publicDirectory', function () {
       assert.strictEqual(intro.group, 'it-gruppen');
       assert.deepStrictEqual(intro.space, { spaceId: 'textile_workshop', floor: 'floor2' });
       assert.strictEqual(intro.image, 'https://umsme.example/api/activity/a1/image');
+      assert.strictEqual(intro.participants, 'members');
       assert.strictEqual(intro.membersOnly, true);
       assert.strictEqual(intro.language, 'sv');
-      assert.strictEqual(byId(directory().entries, 'glasintro').workshop, undefined);
+      const glass = byId(directory().entries, 'glasintro');
+      assert.strictEqual(glass.workshop, undefined);
+      // For lab members only is for members only too.
+      assert.strictEqual(glass.participants, 'lab');
+      assert.strictEqual(glass.membersOnly, true);
     });
 
     it('gives the costs from the web shop items: for anyone, and for members; none when free or one\'s own amount', function () {

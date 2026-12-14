@@ -193,7 +193,11 @@ export const buildE2e = async ({ people, now }) => {
   const history = { name: { sv: 'E2E historik' }, groupId: ceramicsGroup, durationMinutes: 60 };
   history._id = await makeActivity(history);
   for (let week = 1; week <= 12; week += 1) await makeEvent({ activity: history, start: at(-7 * week, 17) });
-  await makeEvent({ name: { sv: 'Årsmöte' }, start: at(30, 19), durationMinutes: 120, published: true, membersOnly: true });
+  // For lab members only: base, without lab, may not sign up; member may.
+  const labEvening = { name: { sv: 'E2E labbkväll', en: 'E2E lab evening' }, durationMinutes: 120, registration: 'required', participants: 'lab' };
+  labEvening._id = await makeActivity(labEvening);
+  await makeEvent({ activity: labEvening, start: at(4, 18) });
+  await makeEvent({ name: { sv: 'Årsmöte' }, start: at(30, 19), durationMinutes: 120, published: true, participants: 'members' });
   await makeEvent({ name: { sv: 'E2E delete event' }, start: at(40, 19), durationMinutes: 60 });
   // An activity with two free-standing events of its name to take in, and a
   // free-standing event to make an activity of.

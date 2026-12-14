@@ -41,6 +41,18 @@ test.describe('Registrations', () => {
     await expect(page.getByRole('button', { name: en.registrationSignUp })).toBeVisible();
   });
 
+  test('an event for lab members only says so, and only lab members may sign up', async ({ page }) => {
+    // base has no lab membership.
+    await openEvent(page, 'base', 'E2E lab evening');
+    await expect(page.getByRole('definition').filter({ hasText: en.activityLabOnly })).toBeVisible();
+    await expect(page.getByText(en.registrationLacksLab)).toBeVisible();
+    await expect(page.getByRole('button', { name: en.registrationSignUp })).toBeDisabled();
+    // member has (not signing up, so as not to change what other tests count).
+    await openEvent(page, 'member', 'E2E lab evening');
+    await expect(page.getByText(en.registrationLacksLab)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: en.registrationSignUp })).toBeEnabled();
+  });
+
   test('optional registration says one is welcome without, and asks whether one comes', async ({ page }) => {
     await openEvent(page, 'base', 'E2E open evening');
     await expect(page.getByRole('heading', { name: en.registrationOptional })).toBeVisible();

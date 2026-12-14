@@ -260,6 +260,26 @@ export const paymentEventFromInitiated = async () => {
   if (fixed) console.log(`[migration] payments: put the event on ${fixed} from their initiated payment`);
 };
 
+/**
+ * Who may take part, one field instead of the flag `membersOnly`: anyone,
+ * members or lab members (PARTICIPANTS in activityRules.js). An activity
+ * always has it; an event without a flag of its own keeps none, the
+ * activity's.
+ */
+export const membersOnlyToParticipants = async () => {
+  for (const collection of [Activities, Events]) {
+    const raw = collection.rawCollection();
+    const activities = collection === Activities;
+    const members = await raw.updateMany({ membersOnly: true }, { $set: { participants: 'members' }, $unset: { membersOnly: '' } });
+    const anyone = await raw.updateMany(
+      activities ? { membersOnly: { $ne: true }, participants: { $exists: false } } : { membersOnly: false },
+      { $set: { participants: 'anyone' }, $unset: { membersOnly: '' } },
+    );
+    const moved = members.modifiedCount + anyone.modifiedCount;
+    if (moved) console.log(`[migration] participants: from membersOnly on ${moved} in ${raw.collectionName}`);
+  }
+};
+
 export default async () => {
   await interestGroupsToAreasOfInterest();
   await activityCategoriesToCategories();
@@ -267,4 +287,5 @@ export default async () => {
   await liabilityDatesOnVersions();
   await activityCostGone();
   await paymentEventFromInitiated();
+  await membersOnlyToParticipants();
 };

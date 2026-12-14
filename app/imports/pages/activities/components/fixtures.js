@@ -5,18 +5,18 @@ export const intro = {
   description: { sv: "Säkerhet, maskiner och rutiner i **träverkstaden**." },
   groupId: "g1", groupName: { sv: "Styrgrupp Träverkstaden" }, categoryName: { sv: "Kurs och introduktion" }, language: "sv",
   workshopId: "w1", workshopName: { sv: "Träverkstaden" }, workshopKind: "workshop", spaceName: { sv: "Träverkstaden" },
-  slackChannel: "traverkstaden", contactEmail: null, durationMinutes: 120, membersOnly: true, imageUrl: null,
+  slackChannel: "traverkstaden", contactEmail: null, durationMinutes: 120, participants: "members", imageUrl: null,
 };
 export const fika = {
   _id: "a2", name: { sv: "Pysselfika" }, description: { sv: "Ta med ett projekt." }, groupId: "g2",
   groupName: { sv: "Lokalgruppen" }, categoryName: { sv: "Socialt" }, spaceName: { sv: "Stora rummet" },
-  durationMinutes: 180, membersOnly: false, imageUrl: null,
+  durationMinutes: 180, participants: "anyone", imageUrl: null,
 };
 export const events = [
   { ...intro, _id: "e1", activityId: "a1", start: at(19, 18), end: at(19, 20), status: "confirmed", hostMemberIds: ["m1"] },
   { ...fika, _id: "e2", activityId: "a2", start: at(22, 14), end: at(22, 17), status: "cancelled", hostMemberIds: [] },
   { _id: "e3", name: { sv: "Städdag" }, description: { sv: "Vi städar tillsammans." }, groupName: { sv: "Lokalgruppen" },
-    spaceName: { sv: "Stora rummet" }, start: at(29, 10), end: at(29, 15), status: "confirmed", hostMemberIds: ["m1", "m2"], membersOnly: false },
+    spaceName: { sv: "Stora rummet" }, start: at(29, 10), end: at(29, 15), status: "confirmed", hostMemberIds: ["m1", "m2"], participants: "anyone" },
 ];
 export const hosts = [{ _id: "m1", name: "Alice Andersson" }, { _id: "m2", name: "Bertil Berg" }];
 export const choices = {

@@ -30,7 +30,7 @@ const activity = {
   imageFileId: 'f1',
   imageMimeType: 'image/png',
   durationMinutes: 120,
-  membersOnly: true,
+  participants: 'members',
   published: true,
 };
 
@@ -45,9 +45,9 @@ describe('Activity rules', function () {
     });
 
     it('keeps what the event has of its own, false and empty texts too', function () {
-      const e = resolveEvent({ name: { sv: 'Extra intro' }, membersOnly: false, slackChannel: '', description: { sv: '' } }, activity);
+      const e = resolveEvent({ name: { sv: 'Extra intro' }, participants: 'anyone', slackChannel: '', description: { sv: '' } }, activity);
       assert.deepStrictEqual(e.name, { sv: 'Extra intro' });
-      assert.strictEqual(e.membersOnly, false);
+      assert.strictEqual(e.participants, 'anyone');
       assert.deepStrictEqual(e.description, activity.description);
     });
 
@@ -79,7 +79,7 @@ describe('Activity rules', function () {
     it('tells which fields are inherited', function () {
       assert.deepStrictEqual(
         inheritedFields({ name: { en: 'Intro' }, durationMinutes: 60 }, activity),
-        ['description', 'imageFileId', 'imageMimeType', 'workshopId', 'membersOnly', 'published'],
+        ['description', 'imageFileId', 'imageMimeType', 'workshopId', 'participants', 'published'],
       );
     });
   });

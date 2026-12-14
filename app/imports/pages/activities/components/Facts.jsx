@@ -39,7 +39,7 @@ const Facts = ({ item, kind, prices, slackTeam, slackChannelIds }) => {
     item.spaceName && [t("activityFieldSpace"), localized(item.spaceName, lang)],
     item.durationMinutes && [t("activityFactDuration"), t("activityDuration", { minutes: item.durationMinutes })],
     [t("activityFactCost"), costText(prices, t)],
-    [t("activityFactWho"), item.membersOnly ? t("activityMembersOnly") : t("activityOpenToAll")],
+    [t("activityFactWho"), t({ lab: "activityLabOnly", members: "activityMembersOnly" }[item.participants] || "activityOpenToAll")],
     item.requiredCertificate && [t("activityFactCertificate"),
       <Link to={`/certificates/${item.requiredCertificate._id}`} className="text-brand-green no-underline hover:underline">
         {localized(item.requiredCertificate.name, lang) || t("activityFactCertificate")}

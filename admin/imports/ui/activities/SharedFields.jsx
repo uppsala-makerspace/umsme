@@ -7,6 +7,7 @@ import TextField from '@mui/material/TextField';
 import { FormCard } from './FormCard';
 import { ClockField } from '../components/ClockField';
 import { usualMinutes } from '/imports/common/lib/activityValues';
+import { PARTICIPANTS } from '/imports/common/lib/activityRules';
 
 // The languages an activity or an event may be held in (LANGUAGES in activityRules.js).
 const LANGUAGE_OPTIONS = [
@@ -19,6 +20,9 @@ const LANGUAGE_OPTIONS = [
 export const native = { select: { native: true }, inputLabel: { shrink: true } };
 
 const yesNo = (value) => (value ? 'yes' : 'no');
+
+// Who may take part (PARTICIPANTS).
+const PARTICIPANT_LABELS = { anyone: 'Anyone may take part', members: 'Members only', lab: 'Lab members only' };
 
 /**
  * A yes/no field. On an activity a checkbox; on an event a choice of yes and
@@ -90,7 +94,6 @@ export const SharedFields = ({ values, onChange, inherited = null, event = false
     return id ? `(From the group: ${labelOf(workshopOptions, id)})` : '(None)';
   };
   const categoryOptions = categories.map((c) => ({ value: c._id, label: c.name?.sv || c._id }));
-  const flag = (name, label) => <FlagField name={name} label={label} values={values} onChange={onChange} inherited={inherited} event={event} />;
 
   const kind = event ? 'event' : 'activity';
   const usual = event ? null : usualMinutes(values.startsAt, values.endsAt);
@@ -152,7 +155,12 @@ export const SharedFields = ({ values, onChange, inherited = null, event = false
         </Stack>
       </FormCard>
       <FormCard title="Who can take part" kind={kind}>
-        <Box sx={{ mb: 2 }}>{flag('membersOnly', 'For members only')}</Box>
+        <TextField label="Who may take part" select fullWidth slotProps={native} sx={{ mb: 2 }}
+          value={values.participants || (inherited ? '' : 'anyone')} onChange={(e) => onChange('participants', e.target.value)}
+          helperText="Lab members are always members. For lab members, signing up asks for a current lab membership.">
+          {inherited && <option value="">{`(As the activity: ${PARTICIPANT_LABELS[inherited.participants || 'anyone']})`}</option>}
+          {PARTICIPANTS.map((p) => <option key={p} value={p}>{PARTICIPANT_LABELS[p]}</option>)}
+        </TextField>
         <TextField label="Required certificate" select fullWidth slotProps={native} sx={{ mb: 2 }} value={values.requiredCertificateId}
           onChange={(e) => onChange('requiredCertificateId', e.target.value)} helperText="Applies when signing up: only those who hold it may.">
           <option value="">{none('requiredCertificateId', certificateOptions, '(None)')}</option>

@@ -279,6 +279,27 @@ test.describe('Activities', () => {
     await expect(page.getByRole('button', { name: en.eventsLoadMore })).toHaveCount(0);
   });
 
+  test("an activity's past events are folded in, and fetched ten at a time when folded out", async ({ page }) => {
+    await openAs(page, 'member', '/activities');
+    await page.getByRole('link', { name: /E2E historik/ }).click();
+    await expect(page.getByRole('heading', { name: 'E2E historik', level: 2 })).toBeVisible();
+    const toggle = page.getByRole('button', { name: en.activityPastEvents });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const past = page.locator('section').filter({ has: page.getByRole('heading', { name: en.activityPastEvents }) });
+    await expect(past.getByRole('listitem')).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(past.getByRole('listitem')).toHaveCount(10);
+    await past.getByRole('button', { name: en.eventsLoadMore }).click();
+    await expect(past.getByRole('listitem')).toHaveCount(12);
+    await expect(past.getByRole('button', { name: en.eventsLoadMore })).toHaveCount(0);
+    // Folded in and out again, what was fetched stays.
+    await toggle.click();
+    await expect(past.getByRole('listitem')).toHaveCount(0);
+    await toggle.click();
+    await expect(past.getByRole('listitem')).toHaveCount(12);
+  });
+
   test('a member of the steering group creates an activity from an activity group below it', async ({ page }) => {
     await openAs(page, 'steering', '/groups');
     await page.getByRole('link', { name: /Glazing group/ }).first().click();
@@ -370,8 +391,9 @@ test.describe('Activities', () => {
     await expect(page.getByLabel(en.eventFieldActivity).locator('option', { hasText: en.eventFieldFree })).toHaveCount(1);
     // Free-standing, nothing is as an activity: a yes/no is just yes or no, no registration just one choice.
     await page.getByLabel(en.eventFieldActivity).selectOption({ label: en.eventFieldFree });
-    await expect(page.getByLabel(en.activityFieldMembersOnly).locator('option')).toHaveText([en.activityYes, en.activityNo]);
-    await expect(page.getByLabel(en.activityFieldMembersOnly)).toHaveValue('no');
+    await expect(page.getByLabel(en.activityFieldParticipants).locator('option'))
+      .toHaveText([en.activityParticipants_anyone, en.activityParticipants_members, en.activityParticipants_lab]);
+    await expect(page.getByLabel(en.activityFieldParticipants)).toHaveValue('anyone');
     await expect(page.getByLabel(en.activityFieldHostsPublished).locator('option')).toHaveText([en.activityYes, en.activityNo]);
     await expect(page.getByLabel(en.activityFieldPublished, { exact: true })).toHaveValue('no');
     await expect(page.getByLabel(en.registrationFieldKind).locator('option', { hasText: en.registrationKind_none })).toHaveCount(1);

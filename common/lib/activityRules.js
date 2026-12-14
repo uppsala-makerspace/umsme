@@ -36,7 +36,7 @@ export const SHARED_FIELDS = [
   "durationMinutes",
   "memberStoreItemId",
   "nonMemberStoreItemId",
-  "membersOnly",
+  "participants",
   "published",
   "hostsPublished",
   "registration",
@@ -147,6 +147,19 @@ export const eventEnd = (start, durationMinutes) =>
 // --- Registration (stage 2) and check-in and attendance (stage 3) ---------
 
 export const REGISTRATIONS = ["none", "optional", "required"];
+
+/**
+ * Who may take part in an activity or event: anyone, members, or lab members
+ * (who are always members too). Signing up for one of lab members asks for a
+ * current lab membership.
+ */
+export const PARTICIPANTS = ["anyone", "members", "lab"];
+
+/** Whether only members may take part: members or lab members. */
+export const membersOnly = (resolved) => ["members", "lab"].includes(resolved?.participants);
+
+/** Whether only lab members may take part. */
+export const labOnly = (resolved) => resolved?.participants === "lab";
 export const REGISTRATION_STATES = [
   "approved", "queued", "checkedIn", "attended", "missedCheckIn", "noShow", "withdrawn", "cancelled",
 ];
