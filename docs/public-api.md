@@ -90,7 +90,7 @@ Content type is `application/json; charset=utf-8`.
 | `status` | string    | Workshops, areas of interest and courses only: `established` or `trial`. |
 | `type`   | string    | Groups only: always `function`. |
 | `name`   | bilingual | Display name. |
-| `categories` | array | Workshops, areas of interest and groups: the `id`s of their [categories](#categories). Absent when there are none. |
+| `categories` | array | Workshops, areas of interest, courses and groups: the `id`s of their [categories](#categories). Absent when there are none. |
 | `text`   | bilingual | Description in Markdown. |
 | `icon`   | URL       | Icon of the entry's primary space. |
 | `image`  | URL       | The entry's own picture. |
@@ -162,7 +162,7 @@ entry of kind `activity` has fields of its own instead of `status`, `categories`
 | ----------------- | --------- | ----------- |
 | `category`        | string    | `id` of one of the `categories`. |
 | `language`        | string    | The language it is held in: `sv` (Swedish), `en` (English), `svOrEn` (Swedish or English for the whole group, depending on who comes, as at an introduction) or `svAndEn` (both: the host speaks either with each one, as at an open evening). Absent when not stated. |
-| `workshop`        | string    | `id` of the workshop or area of interest it is shown at: its own, or else its group's (that of the steering group the group is, or is an activity group under). Absent for something of the whole association or of a function group that names none, and when that workshop is not published. |
+| `workshop`        | string    | `id` of the workshop, area of interest or course it is shown at: its own, or else its group's (that of the steering group the group is, or is an activity group under). Absent for something of the whole association or of a function group that names none, and when that workshop is not published. |
 | `group`           | string    | `id` of the function group that holds it, when that group is published. |
 | `space`           | object    | The room, as `(spaceId, floor)`. |
 | `durationMinutes` | number    | How long an event usually lasts. |
