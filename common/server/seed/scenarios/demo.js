@@ -181,7 +181,8 @@ export const buildDemo = async ({ random, people, now }) => {
   const labMembers = allMembers.filter(hasLab);
 
   // --- Messages: a welcome and a confirmation for members who paid -----------
-  for (const member of allMembers.filter((m) => m.member)) {
+  // Only to those with an email: a family member may have none.
+  for (const member of allMembers.filter((m) => m.member && m.email)) {
     const sent = days(-random.int(1, 900));
     await Messages.insertAsync({
       template: welcomeTemplate, member: member._id, type: 'welcome', to: member.email,
@@ -196,7 +197,7 @@ export const buildDemo = async ({ random, people, now }) => {
       });
     }
   }
-  for (const member of allMembers.filter((m) => m.member && m.member < now).slice(0, 25)) {
+  for (const member of allMembers.filter((m) => m.member && m.email && m.member < now).slice(0, 25)) {
     await Messages.insertAsync({
       template: reminderTemplate, member: member._id, type: 'reminder', to: member.email,
       subject: 'Dags att förnya ditt medlemskap', senddate: new Date(member.member.getTime() - 14 * DAY_MS),
