@@ -1,0 +1,325 @@
+import { Meteor } from 'meteor/meteor';
+import { Routines } from '/imports/common/collections/routines';
+import { Tasks } from '/imports/common/collections/tasks';
+import { Groups } from '/imports/common/collections/groups';
+import { Workshops } from '/imports/common/collections/workshops';
+import { Spaces } from '/imports/common/collections/spaces';
+import { Members } from '/imports/common/collections/members';
+import { Certificates } from '/imports/common/collections/certificates';
+import { resolveTask, LEVELS } from '/imports/common/lib/todoRules';
+import { manages, managedGroupIds } from './access';
+import { actionsOnTask, getTask } from './tasks';
+import { actionsOnRoutine, getRoutine, routineLocked } from './routines';
+import { logOf } from './log';
+import { todoImageUrl } from './images';
+
+/**
+ * What Att göra shows (plan/todo.md): the overview's cards, which are views
+ * of one list with filters set, the list itself, and one routine or task
+ * with its log. Drafts are seen only by those who wrote them.
+ */
+
+export const VIEWS = ['all', 'proposed', 'open', 'routines', 'mine', 'inProgress', 'toConfirm', 'done'];
+
+// How far back Klara reaches at first, and how many it shows at a time.
+export const DONE_DAYS = 30;
+export const DONE_PAGE = 30;
+
+const DAY_MS = 86400000;
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const namesOf = async (collection, ids, field = 'name') => {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const docs = await collection.find({ _id: { $in: unique } }, { fields: { [field]: 1 } }).fetchAsync();
+  return new Map(docs.map((d) => [d._id, d[field]]));
+};
+
+/** The routines of tasks, by id. */
+const routinesOf = async (tasks) => {
+  const ids = [...new Set(tasks.map((t) => t.routineId).filter(Boolean))];
+  if (!ids.length) return new Map();
+  return new Map((await Routines.find({ _id: { $in: ids } }).fetchAsync()).map((r) => [r._id, r]));
+};
+
+/** Names for the ids an item shows: group, workshop, space, people, certificate. */
+const lookupFor = async (items) => ({
+  groups: await namesOf(Groups, items.flatMap((i) => [i.groupId, i.requiredGroupId])),
+  workshops: await namesOf(Workshops, items.map((i) => i.workshopId)),
+  spaces: await namesOf(Spaces, items.map((i) => i.spaceId)),
+  members: await namesOf(Members, items.flatMap((i) => [i.takenByMemberId, i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
+  certificates: await namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
+});
+
+/** An item as a row of the list: what it is, where, and what one may do with it. */
+const rowOf = (item, kind, lookup, actions) => ({
+  _id: item._id,
+  kind,
+  status: item.status,
+  name: item.name,
+  estimate: item.estimate,
+  level: item.level,
+  confirmation: item.confirmation || 'none',
+  resultPhoto: item.resultPhoto || 'none',
+  routineId: item.routineId || null,
+  groupId: item.groupId || null,
+  groupName: lookup.groups.get(item.groupId) || null,
+  workshopId: item.workshopId || null,
+  workshopName: lookup.workshops.get(item.workshopId) || null,
+  requiredCertificateName: lookup.certificates.get(item.requiredCertificateId) || null,
+  requiredGroupName: lookup.groups.get(item.requiredGroupId) || null,
+  takenByMemberId: item.takenByMemberId || null,
+  takenByName: lookup.members.get(item.takenByMemberId) || null,
+  doneByMemberId: item.doneByMemberId || null,
+  doneByName: lookup.members.get(item.doneByMemberId) || null,
+  doneAt: item.doneAt || null,
+  createdByMemberId: item.createdByMemberId || null,
+  selfAssign: !!item.selfAssign,
+  statusChangedAt: item.statusChangedAt || null,
+  actions,
+});
+
+const matches = (item, { search, workshopId, level, status, kind }, itemKind) => {
+  if (workshopId && item.workshopId !== workshopId) return false;
+  if (level && LEVELS.includes(level) && item.level !== level) return false;
+  if (status && item.status !== status) return false;
+  if (kind && kind !== itemKind) return false;
+  if (search) {
+    const re = new RegExp(escapeRegex(search.trim()), 'i');
+    if (!re.test(item.name || '') && !re.test(item.instruction || '')) return false;
+  }
+  return true;
+};
+
+/**
+ * The selectors of a view, for tasks and for routines (null when the view
+ * shows none of them). Mine and to-confirm depend on the actor.
+ */
+const selectorsOf = async (view, actor, { since } = {}) => {
+  const me = actor.memberId;
+  const managed = await managedGroupIds(actor);
+  const inManaged = managed === null ? {} : { groupId: { $in: managed } };
+  switch (view) {
+    case 'all':
+      return {
+        tasks: { status: { $in: ['proposed', 'open', 'inProgress', 'toConfirm', 'done'] } },
+        routines: { status: { $in: ['proposed', 'published'] } },
+      };
+    case 'proposed':
+      return { tasks: { status: 'proposed' }, routines: { status: 'proposed' } };
+    case 'open':
+      return { tasks: { status: 'open' }, routines: null };
+    case 'routines':
+      return { tasks: null, routines: { status: 'published' } };
+    case 'mine':
+      return {
+        tasks: {
+          $or: [
+            { status: 'draft', createdByMemberId: me },
+            { status: 'proposed', createdByMemberId: me },
+            { status: 'inProgress', takenByMemberId: me },
+            { status: 'toConfirm', doneByMemberId: me },
+            { status: 'done', doneByMemberId: me, doneAt: { $gte: since || new Date(Date.now() - DONE_DAYS * DAY_MS) } },
+          ],
+        },
+        routines: { status: { $in: ['draft', 'proposed'] }, createdByMemberId: me },
+      };
+    case 'inProgress':
+      return { tasks: { status: 'inProgress', takenByMemberId: { $ne: me } }, routines: null };
+    case 'toConfirm':
+      return { tasks: { status: 'toConfirm', ...inManaged }, routines: null };
+    case 'done':
+      return { tasks: { status: 'done', ...(since ? { doneAt: { $gte: since } } : {}) }, routines: null };
+    default:
+      throw new Meteor.Error('bad-value', `Unknown view "${view}"`);
+  }
+};
+
+/**
+ * Items of a view, resolved and filtered, without their rows: for the list
+ * and for counting. Tasks of routines are filtered on their resolved fields.
+ */
+const itemsOf = async (view, actor, filters = {}) => {
+  const selectors = await selectorsOf(view, actor, filters);
+  const tasks = selectors.tasks ? await Tasks.find(selectors.tasks).fetchAsync() : [];
+  const routines = selectors.routines ? await Routines.find(selectors.routines).fetchAsync() : [];
+  const routineOf = await routinesOf(tasks);
+  const resolvedTasks = tasks.map((t) => resolveTask(t, routineOf.get(t.routineId)));
+  return [
+    ...resolvedTasks.filter((t) => matches(t, filters, 'task')).map((item) => ({ item, kind: 'task' })),
+    ...routines.filter((r) => matches(r, filters, 'routine')).map((item) => ({ item, kind: 'routine' })),
+  ];
+};
+
+/** The order of a list: done ones last and newest first, the others by name. */
+const ordered = (entries) => entries.sort((a, b) => {
+  const doneA = a.item.status === 'done';
+  const doneB = b.item.status === 'done';
+  if (doneA !== doneB) return doneA ? 1 : -1;
+  if (doneA) return (b.item.doneAt?.getTime() || 0) - (a.item.doneAt?.getTime() || 0);
+  return (a.item.name || '').localeCompare(b.item.name || '', 'sv');
+});
+
+/**
+ * One view of the list, with rows and what one may do with each. Klara is
+ * paged: the last DONE_DAYS days first, then `skip` further back, DONE_PAGE
+ * at a time, `more` telling whether there are older ones.
+ *
+ * @param {string} view  one of VIEWS
+ * @param {{search?: string, workshopId?: string, level?: string, status?: string, kind?: string, skip?: number}} filters
+ */
+export const listView = async (view, actor, filters = {}) => {
+  if (!VIEWS.includes(view)) throw new Meteor.Error('bad-value', `Unknown view "${view}"`);
+  let entries = ordered(await itemsOf(view, actor, filters));
+  let more = false;
+  if (view === 'done') {
+    const skip = Math.max(0, filters.skip || 0);
+    const since = new Date(Date.now() - DONE_DAYS * DAY_MS);
+    const limit = skip ? DONE_PAGE : Math.max(DONE_PAGE, entries.filter((e) => e.item.doneAt >= since).length);
+    more = entries.length > skip + limit;
+    entries = entries.slice(skip, skip + limit);
+  }
+  const lookup = await lookupFor(entries.map((e) => e.item));
+  const rows = [];
+  for (const { item, kind } of entries) {
+    const actions = kind === 'task' ? await actionsOnTask(item, actor) : await actionsOnRoutine(item, actor);
+    rows.push(rowOf(item, kind, lookup, actions));
+  }
+  return { rows, more };
+};
+
+/**
+ * The overview: how many each card's view holds, Klara counting the last
+ * DONE_DAYS days, and the number on the tab: one's tasks in progress, and
+ * what waits for one's confirmation or approval.
+ */
+export const overview = async (actor) => {
+  const since = new Date(Date.now() - DONE_DAYS * DAY_MS);
+  const counts = {};
+  for (const view of VIEWS) {
+    counts[view] = (await itemsOf(view, actor, view === 'done' ? { since } : {})).length;
+  }
+  return { counts, badge: await badgeCount(actor) };
+};
+
+/**
+ * The number on the Att göra tab: one's own tasks in progress, tasks to be
+ * confirmed and proposals to approve in the groups one manages, and for board
+ * and admin the proposals of no group, to assign.
+ */
+export const badgeCount = async (actor) => {
+  const managed = await managedGroupIds(actor);
+  const inManaged = managed === null ? {} : { groupId: { $in: managed } };
+  const mine = await Tasks.find({ status: 'inProgress', takenByMemberId: actor.memberId }).countAsync();
+  const toConfirm = await Tasks.find({ status: 'toConfirm', ...inManaged }).countAsync();
+  const toApprove = (await Tasks.find({ status: 'proposed', ...inManaged }).countAsync())
+    + (await Routines.find({ status: 'proposed', ...inManaged }).countAsync());
+  return mine + toConfirm + toApprove;
+};
+
+/** The log of an item, with names and photo URLs. */
+const logView = async (subject) => {
+  const lines = await logOf(subject);
+  const names = await namesOf(Members, lines.map((l) => l.memberId));
+  const groups = await namesOf(Groups, lines.filter((l) => l.type === 'assigned').map((l) => l.to));
+  return lines.map((l) => ({
+    _id: l._id,
+    type: l.type,
+    at: l.at,
+    memberId: l.memberId || null,
+    memberName: names.get(l.memberId) || null,
+    comment: l.comment || null,
+    imageUrl: todoImageUrl('log', l),
+    from: l.from || null,
+    to: l.type === 'assigned' ? groups.get(l.to) || null : l.to || null,
+    fields: l.fields || [],
+  }));
+};
+
+const detailOf = (item, lookup) => ({
+  instruction: item.instruction || '',
+  checklist: item.checklist || [],
+  doneMeans: item.doneMeans || '',
+  spaceId: item.spaceId || null,
+  spaceName: lookup.spaces.get(item.spaceId) || null,
+  contactMemberId: item.contactMemberId || null,
+  contactName: lookup.members.get(item.contactMemberId) || null,
+  requiredCertificateId: item.requiredCertificateId || null,
+  requiredGroupId: item.requiredGroupId || null,
+  createdByName: lookup.members.get(item.createdByMemberId) || null,
+  createdAt: item.createdAt,
+  updatedAt: item.updatedAt,
+});
+
+const refuseDraft = (doc, actor) => {
+  if (doc.status === 'draft' && doc.createdByMemberId !== actor.memberId && !actor.isAdminish) {
+    throw new Meteor.Error('not-found', 'No such item');
+  }
+};
+
+/**
+ * One task with everything its page shows: its fields (its routine's where
+ * it has none, and which those are), its log, its image and what one may do.
+ */
+export const taskView = async (taskId, actor) => {
+  const task = await getTask(taskId);
+  refuseDraft(task, actor);
+  const routine = task.routineId ? await Routines.findOneAsync(task.routineId) : null;
+  const resolved = resolveTask(task, routine);
+  const lookup = await lookupFor([resolved]);
+  const imageFromRoutine = !task.imageFileId && !!routine?.imageFileId;
+  return {
+    ...rowOf(resolved, 'task', lookup, await actionsOnTask(resolved, actor)),
+    ...detailOf(resolved, lookup),
+    own: task,
+    routineName: routine?.name || null,
+    imageUrl: imageFromRoutine ? todoImageUrl('routine', routine) : todoImageUrl('task', task),
+    manages: await manages(actor, resolved.groupId),
+    log: await logView({ taskId }),
+  };
+};
+
+/** One routine with everything its page shows, and who has it in progress. */
+export const routineView = async (routineId, actor) => {
+  const routine = await getRoutine(routineId);
+  refuseDraft(routine, actor);
+  const lookup = await lookupFor([routine]);
+  const active = await Tasks.findOneAsync({ routineId, status: { $in: ['inProgress', 'toConfirm'] } }, { fields: { takenByMemberId: 1, doneByMemberId: 1 } });
+  const activeBy = active ? (await Members.findOneAsync(active.takenByMemberId || active.doneByMemberId, { fields: { name: 1 } }))?.name : null;
+  return {
+    ...rowOf(routine, 'routine', lookup, await actionsOnRoutine(routine, actor)),
+    ...detailOf(routine, lookup),
+    own: routine,
+    locked: await routineLocked(routineId),
+    activeTaskId: active?._id || null,
+    activeByName: activeBy || null,
+    imageUrl: todoImageUrl('routine', routine),
+    manages: await manages(actor, routine.groupId),
+    log: await logView({ routineId }),
+  };
+};
+
+/**
+ * What a workshop's, area of interest's or group's page shows under Att göra:
+ * its open tasks and its published routines. At a workshop: those shown
+ * there; at a group: those it answers for.
+ *
+ * @param {{workshopId?: string, groupId?: string}} where
+ */
+export const sectionView = async ({ workshopId, groupId }, actor) => {
+  const filter = (entries) => entries.filter(({ item }) => (workshopId ? item.workshopId === workshopId : item.groupId === groupId));
+  const open = filter(ordered(await itemsOf('open', actor)));
+  const routines = filter(ordered(await itemsOf('routines', actor)));
+  const all = [...open, ...routines];
+  const lookup = await lookupFor(all.map((e) => e.item));
+  const rows = async (entries) => {
+    const out = [];
+    for (const { item, kind } of entries) {
+      out.push(rowOf(item, kind, lookup, kind === 'task' ? await actionsOnTask(item, actor) : await actionsOnRoutine(item, actor)));
+    }
+    return out;
+  };
+  const group = groupId || (workshopId ? (await Workshops.findOneAsync(workshopId, { fields: { groupId: 1 } }))?.groupId : null);
+  return { open: await rows(open), routines: await rows(routines), mayCreate: actor.active, manages: !!group && (await manages(actor, group)) };
+};

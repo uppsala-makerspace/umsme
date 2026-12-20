@@ -76,6 +76,16 @@ export const READ_ONLY_METHODS = new Set([
   "events.get",
   "events.findMembers",
 
+  // Att göra (taking, doing and every change stay blocked)
+  "todo.overview",
+  "todo.badge",
+  "todo.list",
+  "todo.task",
+  "todo.routine",
+  "todo.section",
+  "todo.choices",
+  "todo.contactChoices",
+
   // Groups, workshops, storage
   "groups.list",
   "groups.myGroups",

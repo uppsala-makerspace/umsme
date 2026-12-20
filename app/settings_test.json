@@ -11,6 +11,7 @@
   },
   "private": {
     "workshopImages": { "localPath": "../.demo-data/e2e-workshop-images" },
+    "todoImages": { "localPath": "../.demo-data/e2e-todo-images" },
     "recipientWhitelist": [],
     "homeAssistant": {
       "url": "http://localhost:8123",

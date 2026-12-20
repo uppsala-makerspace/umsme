@@ -1,0 +1,243 @@
+/**
+ * Pure (client + server safe) rules for Att göra: routines and tasks, per
+ * plan/todo.md. A routine is something that needs doing again and again; a
+ * task is one time it is done, of a routine or on its own. A task of a routine
+ * inherits the routine's fields and may override them, as an event does its
+ * activity's (activityRules.js).
+ *
+ * Who may do what builds on the groups: those who manage a group's tasks are
+ * its active members, for an activity group (a responsibility group) also the
+ * active members of the steering group above it, and board and admin. Taking
+ * and doing is for every active member of the association who holds what the
+ * task requires.
+ */
+
+// How long a task is expected to take, in fixed steps.
+export const ESTIMATES = ["5m", "15m", "30m", "1h", "2h", "halfDay", "day", "days"];
+
+// How much one must decide oneself: follow the checklist, use one's own
+// judgement, or work out the solution. Guidance, never a bar.
+export const LEVELS = ["anyone", "experienced", "own"];
+
+// Whether done is done, or confirmed afterwards by the group.
+export const CONFIRMATIONS = ["none", "after"];
+
+// Whether a photo of the result is asked for when it is done.
+export const RESULT_PHOTOS = ["none", "optional", "required"];
+
+export const ROUTINE_STATUSES = ["draft", "proposed", "published", "archived"];
+export const TASK_STATUSES = ["draft", "proposed", "open", "inProgress", "toConfirm", "done", "closed"];
+
+// The steps a task is still being worked in: a routine with one of its tasks
+// in them can not be taken again until it is done or released.
+export const ACTIVE_TASK_STATUSES = ["inProgress", "toConfirm"];
+
+// The entries of a task's or routine's log: one for every transition, an
+// edit of its fields, or a comment on its own.
+export const LOG_TYPES = [
+  "created", "proposed", "assigned", "approved", "rejected", "published",
+  "took", "done", "completed", "released", "confirmed", "returned", "closed",
+  "archived", "restored", "edited", "comment",
+];
+
+// The fields a routine and a task share: on a task of a routine they
+// override the routine's, on a task of its own they are its own. groupId is
+// not among them: a task of a routine is always the routine's group's.
+export const SHARED_FIELDS = [
+  "name",
+  "instruction",
+  "imageFileId",
+  "imageMimeType",
+  "checklist",
+  "workshopId",
+  "spaceId",
+  "estimate",
+  "level",
+  "doneMeans",
+  "contactMemberId",
+  "requiredCertificateId",
+  "requiredGroupId",
+  "confirmation",
+  "resultPhoto",
+];
+
+// Whether a task has a value of its own for a field. An empty text or list
+// is no value.
+const isSet = (value) => {
+  if (value === undefined || value === null || value === "") return false;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+};
+
+/** The fields of a task that it takes from its routine, having none of its own. */
+export const inheritedFields = (task, routine) =>
+  routine ? SHARED_FIELDS.filter((f) => !isSet(task?.[f]) && isSet(routine[f])) : [];
+
+/**
+ * A task as it is shown: its own values, and the routine's where it has none.
+ * The image goes with its type, so both come from the same place.
+ */
+export const resolveTask = (task, routine) => {
+  if (!routine) return { ...task };
+  const resolved = { ...task, groupId: routine.groupId };
+  for (const field of inheritedFields(task, routine)) {
+    if (field === "imageMimeType") continue;
+    resolved[field] = routine[field];
+    if (field === "imageFileId") resolved.imageMimeType = routine.imageMimeType;
+  }
+  if (!resolved.groupId) delete resolved.groupId;
+  return resolved;
+};
+
+/** What a routine or a task (resolved) lacks to be saved at all, even as a draft. */
+export const saveMissing = (item) => {
+  const missing = [];
+  if (!item?.name?.trim?.()) missing.push("name");
+  if (!item?.instruction?.trim?.()) missing.push("instruction");
+  if (!ESTIMATES.includes(item?.estimate)) missing.push("estimate");
+  if (!LEVELS.includes(item?.level)) missing.push("level");
+  return missing;
+};
+
+/**
+ * What a routine or a task (resolved) lacks to be published, by its level:
+ * the more one must decide oneself, the more the result and whom to ask must
+ * be described. And a group, which answers for it.
+ */
+export const publishMissing = (item) => {
+  const missing = saveMissing(item);
+  if (!item?.groupId) missing.push("groupId");
+  if (item?.level === "anyone" && !(item.checklist || []).some((s) => s?.trim())) missing.push("checklist");
+  if (["experienced", "own"].includes(item?.level) && !item.doneMeans?.trim()) missing.push("doneMeans");
+  if (item?.level === "own" && !item.contactMemberId) missing.push("contactMemberId");
+  return missing;
+};
+
+/**
+ * Whether someone manages the routines and tasks of a group: publishes,
+ * approves, edits, confirms, closes and archives them. Its active members, its
+ * responsible, for an activity group also the active members of the steering
+ * group above it, and board and admin. Those of no group (an unspecified
+ * proposal) only board and admin.
+ *
+ * @param {{isAdminish: boolean, group: object|null, isResponsible?: boolean,
+ *          membershipState?: string|null, parentMembershipState?: string|null}} args
+ */
+export const managesGroup = ({ isAdminish, group, isResponsible = false, membershipState = null, parentMembershipState = null }) =>
+  !!isAdminish ||
+  (!!group && (
+    !!isResponsible
+    || membershipState === "active"
+    || (group.type === "responsibility" && !!group.parentGroupId && parentMembershipState === "active")
+  ));
+
+/**
+ * Whether someone holds what a routine or task (resolved) asks of those who
+ * take it: its certificate and its group.
+ *
+ * @param {object} item
+ * @param {{certificateIds: Set<string>, groupIds: Set<string>}} holds
+ *   the certificates one holds now and the groups one is an active member of.
+ */
+export const meetsRequirements = (item, { certificateIds, groupIds }) =>
+  (!item?.requiredCertificateId || certificateIds.has(item.requiredCertificateId))
+  && (!item?.requiredGroupId || groupIds.has(item.requiredGroupId));
+
+/** Whether done with Gjort is enough: no confirmation is asked for. */
+export const doneAtOnce = (item) => (item?.confirmation || "none") === "none";
+
+/** Whether a photo of the result must come with Gjort and Klar. */
+export const photoRequired = (item) => item?.resultPhoto === "required";
+
+/** Where a task goes when the one who took it says it is done (Klar). */
+export const completedStatus = (task) => (doneAtOnce(task) ? "done" : "toConfirm");
+
+/** Where an approved proposal goes: to its proposer, if they wanted to do it, or open. */
+export const approvedStatus = (task) => (task?.selfAssign ? "inProgress" : "open");
+
+/**
+ * The actions someone may take on a task (resolved) now.
+ *
+ * @param {object} task
+ * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean}} who
+ *   `manages` from managesGroup for the task's group, `meets` from meetsRequirements.
+ * @returns {string[]}
+ */
+export const taskActions = (task, { memberId, isAdminish, active, manages, meets }) => {
+  const actions = [];
+  const isCreator = !!memberId && task?.createdByMemberId === memberId;
+  const isTaker = !!memberId && task?.takenByMemberId === memberId;
+  const isDoer = !!memberId && task?.doneByMemberId === memberId;
+  const canDo = (active || isAdminish) && meets;
+  switch (task?.status) {
+    case "draft":
+      if (isCreator) {
+        actions.push("edit", "remove");
+        if (active || isAdminish) actions.push("propose");
+        if (manages && !publishMissing(task).length) actions.push("publish", "doSelf");
+      }
+      break;
+    case "proposed":
+      if (manages) actions.push("edit", "reject");
+      if (manages && task.groupId) actions.push("approve");
+      if (isAdminish && !task.groupId) actions.push("assign");
+      break;
+    case "open":
+      if (canDo) actions.push("take");
+      if (canDo && doneAtOnce(task)) actions.push("done");
+      if (manages) actions.push("edit", "close");
+      break;
+    case "inProgress":
+      if (isTaker) actions.push("complete", "release");
+      if (manages) actions.push("edit", "close");
+      break;
+    case "toConfirm":
+      if (manages) actions.push("confirm", "return");
+      break;
+    default:
+      break;
+  }
+  if (task?.status !== "draft" && (manages || isCreator || isTaker || isDoer)) actions.push("comment");
+  return actions;
+};
+
+/**
+ * The actions someone may take on a routine now.
+ *
+ * @param {object} routine
+ * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
+ *          locked: boolean}} who
+ *   `locked` when one of its tasks is still being worked on (ACTIVE_TASK_STATUSES).
+ * @returns {string[]}
+ */
+export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, locked }) => {
+  const actions = [];
+  const isCreator = !!memberId && routine?.createdByMemberId === memberId;
+  const canDo = (active || isAdminish) && meets;
+  switch (routine?.status) {
+    case "draft":
+      if (isCreator) {
+        actions.push("edit", "remove");
+        if (active || isAdminish) actions.push("propose");
+        if (manages && !publishMissing(routine).length) actions.push("publish");
+      }
+      break;
+    case "proposed":
+      if (manages) actions.push("edit", "reject");
+      if (manages && routine.groupId) actions.push("approve");
+      if (isAdminish && !routine.groupId) actions.push("assign");
+      break;
+    case "published":
+      if (canDo && !locked) actions.push("take");
+      if (canDo && doneAtOnce(routine)) actions.push("done");
+      if (manages) actions.push("edit", "post", "archive");
+      break;
+    case "archived":
+      if (manages) actions.push("restore");
+      break;
+    default:
+      break;
+  }
+  if (routine?.status !== "draft" && (manages || isCreator)) actions.push("comment");
+  return actions;
+};

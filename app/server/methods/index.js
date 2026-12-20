@@ -19,5 +19,6 @@ import './workshops';
 import './store';
 import './activities';
 import './courses';
+import './todo';
 import './impersonation';
 import './emails';

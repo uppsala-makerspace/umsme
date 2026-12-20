@@ -49,6 +49,9 @@
     "workshopImages": {
       "localPath": "../.demo-data/workshop-images"
     },
+    "todoImages": {
+      "localPath": "../.demo-data/todo-images"
+    },
     "mapIcons": {
       "localPath": "../.demo-data/map-icons"
     },

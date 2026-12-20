@@ -6,6 +6,7 @@ import "./accounts";
 import "./tests/init";
 import "./api/expenseReceipt";
 import "./api/workshopImage";
+import "./api/todoImage";
 import { ensureStorageIndexes } from "/imports/common/server/storageIndexes";
 import { ensureDoorUnlockIndexes } from "/imports/common/server/doors/doorUnlocks";
 import { applyMailUrlFromSettings } from "/imports/common/server/mailUrl";

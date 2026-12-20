@@ -46,4 +46,7 @@ export const schemas = {
   courseEnrolment: new SimpleSchema(models.courseEnrolment),
   activityInterest: new SimpleSchema(models.activityInterest),
   calendarRemoval: new SimpleSchema(models.calendarRemoval),
+  routine: new SimpleSchema(models.routine),
+  task: new SimpleSchema(models.task),
+  taskLog: new SimpleSchema(models.taskLog),
 };

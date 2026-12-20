@@ -7,6 +7,7 @@ import './methods';
 import './api/certificatesRfid';
 import './api/expenseReceipt';
 import './api/workshopImage';
+import './api/todoImage';
 import './api/publicDirectory';
 import adminAvailable from './adminAvailable';
 import publications from './publications';

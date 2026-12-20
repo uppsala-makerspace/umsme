@@ -22,6 +22,8 @@ import "./familyRules.tests";
 import "./revenueSeries.tests";
 import "./groupRules.tests";
 import "./activityRules.tests";
+import "./todoRules.tests";
+import "./todo.tests";
 import "./activities.tests";
 import "./registrations.tests";
 import "./linking.tests";

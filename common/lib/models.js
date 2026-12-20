@@ -88,6 +88,31 @@ const activityFields = ({ required }) => ({
   updatedAt: { label: "Updated", type: Date, optional: true, autoform: { omit: true } },
 });
 
+/**
+ * What a routine and a task are described by (SHARED_FIELDS in todoRules.js).
+ * All optional here: a draft needs only what saveMissing asks for, a published
+ * one what publishMissing does, which the domain functions check.
+ */
+const todoFields = () => ({
+  name: { label: "Name", type: String, max: 120, optional: true },
+  instruction: { label: "Instruction", type: String, max: 5000, optional: true },
+  imageFileId: { label: "Image file", type: String, optional: true },
+  imageMimeType: { label: "Image type", type: String, optional: true },
+  checklist: { label: "Checklist", type: Array, optional: true },
+  "checklist.$": { type: String, max: 300 },
+  // Where it is shown: a workshop or an area of interest.
+  workshopId: { label: "Shown at workshop", type: String, max: 50, optional: true },
+  spaceId: { label: "Space", type: String, max: 50, optional: true },
+  estimate: { label: "Estimated time", type: String, allowedValues: ["5m", "15m", "30m", "1h", "2h", "halfDay", "day", "days"], optional: true },
+  level: { label: "Level", type: String, allowedValues: ["anyone", "experienced", "own"], optional: true },
+  doneMeans: { label: "What done means", type: String, max: 2000, optional: true },
+  contactMemberId: { label: "Whom to ask", type: String, max: 50, optional: true },
+  requiredCertificateId: { label: "Required certificate", type: String, max: 50, optional: true },
+  requiredGroupId: { label: "Required group", type: String, max: 50, optional: true },
+  confirmation: { label: "Confirmation", type: String, allowedValues: ["none", "after"], optional: true },
+  resultPhoto: { label: "Photo of the result", type: String, allowedValues: ["none", "optional", "required"], optional: true },
+});
+
 export const models = {
   initiatedPayments: {
     externalId: {
@@ -2042,6 +2067,64 @@ export const models = {
     activityId: { type: String, max: 50 },
     memberId: { type: String, max: 50 },
     createdAt: { type: Date },
+  },
+  // Att göra (plan/todo.md): something that needs doing again and again.
+  routine: {
+    ...todoFields(),
+    groupId: { label: "Responsible group", type: String, max: 50, optional: true },
+    status: { label: "Status", type: String, allowedValues: ["draft", "proposed", "published", "archived"] },
+    createdByMemberId: { label: "Created by", type: String, max: 50 },
+    createdAt: { label: "Created", type: Date },
+    updatedAt: { label: "Updated", type: Date },
+    statusChangedAt: { label: "Status changed", type: Date },
+  },
+  // One time something is done: of a routine (routineId), whose fields it
+  // takes where it has none of its own (resolveTask in todoRules.js), or on
+  // its own. A task of a routine is always the routine's group's.
+  task: {
+    ...todoFields(),
+    routineId: { label: "Routine", type: String, max: 50, optional: true },
+    groupId: { label: "Responsible group", type: String, max: 50, optional: true },
+    status: {
+      label: "Status", type: String,
+      allowedValues: ["draft", "proposed", "open", "inProgress", "toConfirm", "done", "closed"],
+    },
+    // A proposal whose proposer wants to do it: approved, it is theirs at once.
+    selfAssign: { label: "Proposer does it", type: Boolean, optional: true },
+    createdByMemberId: { label: "Created by", type: String, max: 50 },
+    // Who has taken it, while in progress or to be confirmed.
+    takenByMemberId: { label: "Taken by", type: String, max: 50, optional: true },
+    takenAt: { label: "Taken", type: Date, optional: true },
+    // Who did it and when, as they said: kept once done.
+    doneByMemberId: { label: "Done by", type: String, max: 50, optional: true },
+    doneAt: { label: "Done", type: Date, optional: true },
+    createdAt: { label: "Created", type: Date },
+    updatedAt: { label: "Updated", type: Date },
+    statusChangedAt: { label: "Status changed", type: Date },
+  },
+  // One line in the log of a task or a routine: a transition, an edit or a
+  // comment. Only ever added, never changed.
+  taskLog: {
+    taskId: { type: String, max: 50, optional: true },
+    routineId: { type: String, max: 50, optional: true },
+    type: {
+      type: String,
+      allowedValues: [
+        "created", "proposed", "assigned", "approved", "rejected", "published",
+        "took", "done", "completed", "released", "confirmed", "returned", "closed",
+        "archived", "restored", "edited", "comment",
+      ],
+    },
+    memberId: { type: String, max: 50, optional: true },
+    at: { type: Date },
+    comment: { type: String, max: 2000, optional: true },
+    imageFileId: { type: String, optional: true },
+    imageMimeType: { type: String, optional: true },
+    from: { type: String, max: 20, optional: true },
+    to: { type: String, max: 20, optional: true },
+    // The fields an edit changed.
+    fields: { type: Array, optional: true },
+    "fields.$": { type: String, max: 50 },
   },
   // The public website's filter, shared by groups, workshops, areas of
   // interest, activities and events: a list board and admin keep. The slug is

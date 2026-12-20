@@ -41,6 +41,7 @@ import { Semesters } from '/imports/common/collections/semesters';
 import { CourseEnrolments } from '/imports/common/collections/courseEnrolments';
 import { makeCategory } from '../categories';
 import { makeActivity, makeEvent, makeRegistration, makeInterest } from '../activities';
+import { makeRoutine, makeTask } from '../todo';
 import { PERSONAS, PASSWORD, FIRST_FREE_MID } from './personas';
 import { makeLiabilityVersions, liabilityFields, makePersonas } from './build';
 
@@ -461,6 +462,174 @@ export const buildDemo = async ({ random, people, now }) => {
     start: at(24, 10), durationMinutes: 300, hostMemberIds: premisesMembers.slice(0, 2), createdAt: days(-7),
   });
   log('4 activities and their events');
+
+  // --- Att göra: routines and tasks ------------------------------------------
+  // The wood workshop's routines, one kept by the laser keepers and asking
+  // for their certificate, and the premises group's; tasks in every step:
+  // open, taken, to be confirmed (one returned once), proposed (one of no
+  // group, for the board), drafts, closed, and a month of done ones.
+  const wood = { groupId: steeringGroups.wood, workshopId: workshops.wood, spaceId: spaces.wood };
+  const leader = personas.groupLeader._id;
+  const maja = personas.member._id;
+  const routine = async (fields) => ({ ...fields, _id: await makeRoutine(fields) });
+  const sawdust = await routine({
+    ...wood, name: 'Tömma spånsugen', estimate: '15m', level: 'anyone',
+    instruction: 'Spånsugen står vid bandsågen. Töm säcken när den är mer än halvfull.',
+    checklist: ['Stäng av spånsugen', 'Knyt ihop och lyft ur säcken', 'Sätt i en ny säck (hyllan bredvid)', 'Bär den fulla säcken till containern'],
+    createdByMemberId: leader, createdAt: days(-120),
+  });
+  const sweep = await routine({
+    ...wood, name: 'Sopa golvet', estimate: '15m', level: 'anyone',
+    instruction: 'Sopa golvet i hela träverkstaden och töm sopskyffeln i brännbart.',
+    checklist: ['Sopa under hyvelbänkarna', 'Sopa runt maskinerna', 'Töm i brännbart'],
+    createdByMemberId: leader, createdAt: days(-120),
+  });
+  const sandpaper = await routine({
+    ...wood, name: 'Inventera slippapper', estimate: '30m', level: 'experienced', confirmation: 'after', resultPhoto: 'optional',
+    instruction: 'Räkna slippapperet per kornstorlek och köp in det som är slut. Spara kvittot.',
+    doneMeans: 'Minst ett paket av varje kornstorlek i lådan, och kvittot uppladdat som utlägg.',
+    createdByMemberId: leader, createdAt: days(-90),
+  });
+  const lens = await routine({
+    groupId: laserGroup, workshopId: workshops.wood, spaceId: spaces.wood, name: 'Rengöra laserns lins och speglar',
+    estimate: '30m', level: 'experienced', requiredCertificateId: laser, resultPhoto: 'required',
+    instruction: 'Rengör linsen och de tre speglarna med linsduk och isopropanol enligt manualen i pärmen.',
+    doneMeans: 'Inga fläckar på linsen, och ett foto av linsen i loggen.',
+    createdByMemberId: personas.steering._id, createdAt: days(-60),
+  });
+  const trash = await routine({
+    groupId: premisesGroup, spaceId: spaces.big, name: 'Gå ut med soporna', estimate: '5m', level: 'anyone',
+    instruction: 'Töm soporna i köket och i stora rummet och bär ut dem till soprummet.',
+    checklist: ['Köket', 'Stora rummet', 'Sätt i nya påsar'],
+    createdByMemberId: premisesMembers[0], createdAt: days(-150),
+  });
+  const paper = await routine({
+    groupId: premisesGroup, name: 'Fylla på papper på toaletterna', estimate: '5m', level: 'anyone',
+    instruction: 'Toalettpapper och pappershanddukar finns i förrådet vid entrén.',
+    checklist: ['Toalettpapper', 'Pappershanddukar'],
+    createdByMemberId: premisesMembers[0], createdAt: days(-150),
+  });
+  await makeRoutine({
+    groupId: premisesGroup, name: 'Tömma kaffesumpen', estimate: '5m', level: 'anyone', status: 'archived',
+    instruction: 'Töm kaffesumpen i komposten.', checklist: ['Töm', 'Skölj'],
+    createdByMemberId: premisesMembers[0], createdAt: days(-300),
+    log: [['published', premisesMembers[0], days(-300)], ['archived', premisesMembers[0], days(-40), 'Vi har ingen kompost längre.']],
+  });
+  await makeRoutine({
+    ...wood, name: 'Olja hyvelbänkarna', estimate: '1h', level: 'experienced', status: 'proposed',
+    instruction: 'Slipa lätt och olja bänkskivorna med linolja.', doneMeans: 'Alla fyra bänkskivor oljade och torra.',
+    createdByMemberId: maja, createdAt: days(-4),
+  });
+  await makeRoutine({
+    name: 'Avkalka kaffebryggaren', estimate: '15m', level: 'anyone', status: 'draft',
+    instruction: 'Kör en kanna med avkalkningsmedel och sedan två med vatten.',
+    createdByMemberId: maja, createdAt: days(-2),
+  });
+
+  // A month of done tasks of the routines, by members at random.
+  const doers = pickMembers(active, 12);
+  let doneCount = 0;
+  for (let n = -40; n <= -1; n += 1) {
+    for (const r of [sawdust, sweep, trash, paper]) {
+      if (random.int(0, 3) !== 0) continue;
+      const doneAt = at(n, random.int(12, 21), random.int(0, 59));
+      const doer = doers[random.int(0, doers.length - 1)]._id;
+      await makeTask({
+        routine: r, status: 'done', createdByMemberId: doer, createdAt: doneAt, doneBy: doer, doneAt,
+        log: [['done', doer, doneAt, random.int(0, 4) === 0 ? 'Var nästan full.' : undefined]],
+      });
+      doneCount += 1;
+    }
+  }
+  // One of Maja's own, done this week.
+  await makeTask({ routine: sweep, status: 'done', createdByMemberId: maja, createdAt: days(-2), doneBy: maja, doneAt: days(-2), log: [['done', maja, days(-2)]] });
+
+  // Open: of their own and one posted from a routine with a name of its own.
+  await makeTask({
+    groupId: premisesGroup, spaceId: spaces.big, name: 'Byta lampa i entrén', estimate: '30m', level: 'anyone',
+    instruction: 'Lysröret ovanför ytterdörren har gått. Nya rör finns i förrådet; stegen står i stora rummet.',
+    checklist: ['Hämta stegen', 'Byt röret', 'Lämna det gamla i elavfallet'],
+    status: 'open', createdByMemberId: premisesMembers[0], createdAt: days(-6),
+    log: [['published', premisesMembers[0], days(-6)]],
+  });
+  await makeTask({
+    ...wood, name: 'Bygga ny hylla för virke', estimate: 'days', level: 'own', confirmation: 'after', resultPhoto: 'required',
+    instruction: 'Virkesstället vid väggen räcker inte. Bygg en hylla för spill och kortare bitar.',
+    doneMeans: 'En hylla som tål virket, fäst i väggen, med plats för spillbitar under 1 meter.',
+    contactMemberId: leader,
+    status: 'open', createdByMemberId: leader, createdAt: days(-14),
+    log: [['published', leader, days(-14)]],
+  });
+  await makeTask({
+    routine: sweep, name: 'Sopa inför öppet hus', status: 'open', createdByMemberId: leader, createdAt: days(-1),
+    log: [['published', leader, days(-1)]],
+  });
+
+  // In progress: Maja has taken the sandpaper (the routine is locked meanwhile),
+  // someone else is mending the band saw.
+  await makeTask({
+    routine: sandpaper, status: 'inProgress', createdByMemberId: maja, createdAt: days(-2), takenBy: maja,
+    log: [['took', maja, days(-2)], ['comment', maja, days(-1), 'Beställt 120-korn, väntar på leverans.']],
+  });
+  const mender = doers[0]._id;
+  await makeTask({
+    ...wood, name: 'Laga bandsågens bord', estimate: 'halfDay', level: 'own', confirmation: 'after',
+    instruction: 'Bordet på bandsågen glappar. Ta reda på varför och laga det.',
+    doneMeans: 'Bordet sitter fast och går att vinkla och låsa igen.', contactMemberId: leader,
+    status: 'inProgress', createdByMemberId: leader, createdAt: days(-10), takenBy: mender, takenAt: days(-8),
+    log: [['published', leader, days(-10)], ['took', mender, days(-8)]],
+  });
+
+  // To be confirmed: one returned once for a receipt, then done again.
+  const anna = doers[1]._id;
+  await makeTask({
+    ...wood, name: 'Köpa in slippapper', estimate: '1h', level: 'experienced', confirmation: 'after',
+    instruction: 'Köp slippapper i korn 80, 120 och 240.', doneMeans: 'Papperet i lådan och kvittot uppladdat.',
+    status: 'toConfirm', createdByMemberId: leader, createdAt: days(-9), takenBy: anna, takenAt: days(-8), doneBy: anna, doneAt: days(-3),
+    log: [
+      ['published', leader, days(-9)],
+      ['took', anna, days(-8)],
+      ['completed', anna, days(-6), 'Slut på 120-korn, köpte två paket.'],
+      ['returned', personas.steering._id, days(-5), 'Kvittot saknas.'],
+      ['comment', anna, days(-3), 'Kvittot uppladdat.'],
+      ['completed', anna, days(-3)],
+    ],
+  });
+  await makeTask({
+    routine: lens, status: 'toConfirm', createdByMemberId: personas.steering._id, createdAt: days(-3),
+    takenBy: personas.steering._id, doneBy: personas.steering._id, doneAt: days(-1),
+    log: [['took', personas.steering._id, days(-3)], ['completed', personas.steering._id, days(-1), 'Linsen var ganska smutsig.']],
+  });
+
+  // Proposed: one to the wood workshop by someone who wants to do it, one of no group.
+  await makeTask({
+    ...wood, name: 'Märka upp alla tvingar', estimate: '1h', level: 'anyone', selfAssign: true,
+    instruction: 'Märk tvingarna med föreningens namn så att de inte försvinner.',
+    checklist: ['Köp märkpenna', 'Märk alla tvingar', 'Häng tillbaka dem på väggen'],
+    status: 'proposed', createdByMemberId: personas.base._id, createdAt: days(-3),
+    log: [['proposed', personas.base._id, days(-3)]],
+  });
+  await makeTask({
+    name: 'Ordna en byteshylla', estimate: '2h', level: 'experienced',
+    instruction: 'En hylla där man kan lämna och ta material och prylar man inte behöver.',
+    doneMeans: 'En märkt hylla med en skylt om vad som gäller.',
+    status: 'proposed', createdByMemberId: maja, createdAt: days(-5),
+    log: [['proposed', maja, days(-5)]],
+  });
+
+  // A draft of Maja's, and a task closed as no longer needed.
+  await makeTask({
+    name: 'Fixa lådan med kablar', estimate: '30m', level: 'anyone',
+    instruction: 'Sortera kablarna i lådan under elbänken.', status: 'draft', createdByMemberId: maja, createdAt: days(-1),
+    log: [['created', maja, days(-1)]],
+  });
+  await makeTask({
+    groupId: premisesGroup, name: 'Laga kylskåpets dörr', estimate: '1h', level: 'experienced',
+    instruction: 'Kylskåpsdörren stänger inte ordentligt.', doneMeans: 'Dörren sluter tätt.',
+    status: 'closed', createdByMemberId: premisesMembers[0], createdAt: days(-30),
+    log: [['published', premisesMembers[0], days(-30)], ['closed', premisesMembers[0], days(-20), 'Vi har fått ett nytt kylskåp.']],
+  });
+  log(`8 routines and ${doneCount + 12} tasks`);
 
   // --- Web shop and purchases ---------------------------------------------
   const storeItem = (fields) => makeStoreItem({ createdAt: days(-400), ...fields });

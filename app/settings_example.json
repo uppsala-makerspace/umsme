@@ -32,6 +32,9 @@
     "workshopImages": {
       "localPath": "/srv/umsme/workshop-images"
     },
+    "todoImages": {
+      "localPath": "/srv/umsme/todo-images"
+    },
     "mapIcons": {
       "localPath": "/srv/umsme/map-icons"
     },
