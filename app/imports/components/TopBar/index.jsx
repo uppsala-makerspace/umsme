@@ -176,6 +176,8 @@ const DETAIL_PAGES = [
   { pattern: "/events/:eventId/edit", fallback: "/calendar" },
   { pattern: "/events/:eventId", fallback: "/calendar" },
   { pattern: "/todo/list/:view", fallback: "/todo" },
+  { pattern: "/todo/new/:kind", fallback: "/todo" },
+  { pattern: "/todo/:kind/:id/edit", fallback: "/todo" },
   { pattern: "/todo/task/:id", fallback: "/todo" },
   { pattern: "/todo/routine/:id", fallback: "/todo" },
   { pattern: "/certificates/:certificateId", fallback: "/certificates" },

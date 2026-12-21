@@ -138,19 +138,34 @@ ReportDialog.defaultProps = { photo: "none", busy: false, error: null };
  * A handling that may or must say why: release, close, reject, return
  * (Komplettera, which must say what is missing), approve, confirm, archive.
  */
-export const ActionDialog = ({ title, text, confirmLabel, commentRequired, busy, error, onSubmit, onCancel }) => {
+export const ActionDialog = ({ title, text, confirmLabel, commentRequired, noComment, groups, busy, error, onSubmit, onCancel }) => {
   const { t } = useTranslation();
   const [comment, setComment] = useState("");
-  const missing = commentRequired && !comment.trim();
+  const [groupId, setGroupId] = useState("");
+  const missing = (commentRequired && !comment.trim()) || (groups && !groupId);
+  const payload = () => ({ comment: comment.trim() || undefined, ...(groups ? { groupId } : {}) });
   return (
     <Sheet title={title} onCancel={onCancel}>
-      <form onSubmit={(e) => { e.preventDefault(); if (!missing) onSubmit({ comment: comment.trim() || undefined }); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!missing) onSubmit(payload()); }}>
         {text && <p className="text-sm text-gray-700 mt-0">{text}</p>}
-        <label htmlFor="todo-action-comment" className={label}>
-          {t("comment")} <span className="font-normal text-gray-500">{commentRequired ? t("todoRequired") : t("todoOptional")}</span>
-        </label>
-        <textarea id="todo-action-comment" className={field} rows={3} maxLength={2000} value={comment}
-          onChange={(e) => setComment(e.target.value)} disabled={busy} />
+        {groups && (
+          <div className="mb-3">
+            <label htmlFor="todo-action-group" className={label}>{t("todoGroupLabel")}</label>
+            <select id="todo-action-group" className={field} value={groupId} onChange={(e) => setGroupId(e.target.value)} disabled={busy}>
+              <option value="">{t("todoChoose")}</option>
+              {groups.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+            </select>
+          </div>
+        )}
+        {!noComment && (
+          <>
+            <label htmlFor="todo-action-comment" className={label}>
+              {t("comment")} <span className="font-normal text-gray-500">{commentRequired ? t("todoRequired") : t("todoOptional")}</span>
+            </label>
+            <textarea id="todo-action-comment" className={field} rows={3} maxLength={2000} value={comment}
+              onChange={(e) => setComment(e.target.value)} disabled={busy} />
+          </>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2 justify-end mt-4">
           <Button type="button" variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
@@ -166,10 +181,14 @@ ActionDialog.propTypes = {
   text: PropTypes.string,
   confirmLabel: PropTypes.string.isRequired,
   commentRequired: PropTypes.bool,
+  // Only a confirmation, as for removing, which keeps no log.
+  noComment: PropTypes.bool,
+  // A group to choose ({ value, label }), as for assigning a proposal.
+  groups: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })),
   busy: PropTypes.bool,
   error: PropTypes.string,
   onSubmit: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
 };
 
-ActionDialog.defaultProps = { text: null, commentRequired: false, busy: false, error: null };
+ActionDialog.defaultProps = { text: null, commentRequired: false, noComment: false, groups: null, busy: false, error: null };

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Card } from "./fields";
 
 /**
- * The image of an activity or an event, as the form's first card: the image
+ * The image of an activity, an event, a routine or a task, as the form's first card: the image
  * shown, a button to choose one and one to remove it. An event without one
  * of its own shows its activity's, greyed, to be replaced by its own.
  * Choosing goes straight to `onSelect` (with the File): the page uploads it
@@ -45,7 +45,7 @@ const ImageCard = ({ kind, imageUrl, inherited, busy, error, onSelect, onRemove 
 };
 
 ImageCard.propTypes = {
-  kind: PropTypes.oneOf(["activity", "event"]).isRequired,
+  kind: PropTypes.oneOf(["activity", "event", "routine", "task"]).isRequired,
   imageUrl: PropTypes.string,
   inherited: PropTypes.bool,
   busy: PropTypes.bool,

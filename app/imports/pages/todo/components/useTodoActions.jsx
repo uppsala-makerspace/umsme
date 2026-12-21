@@ -1,13 +1,16 @@
 import { Meteor } from "meteor/meteor";
 import React, { useContext, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { MemberInfoContext } from "/imports/context/MemberInfoContext";
 import { ReportDialog, ActionDialog } from "./Dialogs";
+import { localized } from "/imports/common/lib/groupRules";
 import { errorText } from "./format";
 
 /**
  * The handlings of Att göra for the containers: Ta at once, Gjort and Klar
- * with their form, the others with a comment, which some must have. After
+ * with their form, Ändra on the form's page, Fördela with a group to choose,
+ * Ta bort only confirmed, the others with a comment, which some must have. After
  * each the page is loaded again (`reload`), and the tab's number too.
  *
  * @param {{reload: () => Promise<any>, onRemoved?: () => void}} options
@@ -15,8 +18,10 @@ import { errorText } from "./format";
  *            error: string|null, dialog: React.ReactNode}}
  */
 export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const { refetch } = useContext(MemberInfoContext);
+  const [groups, setGroups] = useState(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(null); // { row, action }
   const [error, setError] = useState(null);
@@ -56,10 +61,21 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
     }
   };
 
-  const run = (row, action) => {
+  const run = async (row, action) => {
     setDialogError(null);
     if (action === "take") perform(row, action);
-    else setOpen({ row, action });
+    else if (action === "edit") navigate(`/todo/${row.kind}/${row._id}/edit`);
+    else if (action === "assign") {
+      try {
+        // The groups to choose, read once.
+        const lang = i18n.language || "sv";
+        const options = groups || (await Meteor.callAsync("todo.choices")).groups.map((g) => ({ value: g._id, label: localized(g.name, lang) }));
+        setGroups(options);
+        setOpen({ row, action });
+      } catch (err) {
+        setError(errorText(t, err));
+      }
+    } else setOpen({ row, action });
   };
 
   const cancel = () => setOpen(null);
@@ -77,7 +93,9 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
           title={t(`todoAction_${action}`)}
           text={t(`todoActionText_${action}`, { name: row.name, defaultValue: "" }) || null}
           confirmLabel={t(`todoAction_${action}`)}
-          commentRequired={action === "return"}
+          commentRequired={["return", "reject"].includes(action)}
+          noComment={action === "remove"}
+          groups={action === "assign" ? groups : null}
           busy={busy}
           error={dialogError}
           onCancel={cancel}

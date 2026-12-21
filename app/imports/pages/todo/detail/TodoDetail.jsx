@@ -10,14 +10,14 @@ import { localized } from "/imports/common/lib/groupRules";
 import { Badges } from "../components/TodoRow";
 import { PhotoField } from "../components/Dialogs";
 import { estimateText, levelText, dateTime, whenText, statusText } from "../components/format";
-import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import { ChevronRightIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 
 // The handlings shown as buttons, in this order; the first that is there is
 // the main one: Gjort where one may report it at once, else Ta. Editing and
 // assigning come with their forms.
 const BUTTONS = [
-  "done", "take", "post", "complete", "confirm", "approve", "publish", "doSelf", "propose",
-  "return", "release", "reject", "close", "archive", "restore", "remove",
+  "done", "take", "post", "complete", "confirm", "approve", "assign", "publish", "doSelf", "propose",
+  "edit", "withdraw", "return", "release", "reject", "close", "archive", "restore", "remove",
 ];
 
 
@@ -116,13 +116,14 @@ CommentForm.propTypes = { busy: PropTypes.bool, onComment: PropTypes.func.isRequ
  * those involved may write a line.
  */
 const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction, onComment, moreTasks, onMoreTasks }) => {
+  const [whyOpen, setWhyOpen] = useState(false);
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   if (loading) return <MainContent><Loader /></MainContent>;
   if (!data) return <MainContent><p className="text-red-600">{error || t("todoNotFound")}</p></MainContent>;
 
   const buttons = BUTTONS.filter((a) => data.actions.includes(a));
-  const greyedDone = !data.actions.includes("done") && data.actions.includes("take") && data.confirmation === "after";
+  const whyNot = data.whyNot || [];
   const requires = [localized(data.requiredCertificateName, lang), localized(data.requiredGroupName, lang)].filter(Boolean).join(", ");
 
   const kind = data.kind === "routine" ? "routine" : "task";
@@ -184,9 +185,9 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
       {notice && <p className="text-sm rounded bg-green-50 border border-green-200 text-green-800 p-2" role="status">{notice}</p>}
       {(actionError || error) && <p className="text-sm text-red-600" role="alert">{actionError || error}</p>}
 
-      {(buttons.length > 0 || greyedDone) && (
+      {(buttons.length > 0 || whyNot.length > 0) && (
         <div className="mt-3 mb-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {buttons.map((action, i) => (
               <button key={action} type="button" disabled={busy} onClick={() => onAction(action)}
                 className={`py-2 px-4 rounded-lg font-semibold cursor-pointer disabled:opacity-50 ${
@@ -195,15 +196,25 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
                 {t(`todoAction_${action}`)}
               </button>
             ))}
-            {greyedDone && (
-              <button type="button" disabled title={t("todoDoneNeedsConfirmation")}
-                className="py-2 px-4 rounded-lg font-semibold bg-gray-200 text-gray-400 border-0 cursor-not-allowed">
-                {t("todoAction_done")}
+            {/* Why one can not do what one may look for: folded out on request. */}
+            {whyNot.length > 0 && (
+              <button type="button" onClick={() => setWhyOpen((o) => !o)} aria-expanded={whyOpen} aria-controls="todo-why"
+                aria-label={t("todoWhyTitle")} title={t("todoWhyTitle")}
+                className="ml-auto p-1 bg-transparent border-0 cursor-pointer text-gray-600 hover:text-gray-900">
+                <QuestionMarkCircleIcon className="w-7 h-7" aria-hidden="true" />
               </button>
             )}
           </div>
-          {/* Why Gjort is greyed, under the buttons it explains, apart from the card below. */}
-          {greyedDone && <p className="text-xs text-gray-500 mt-1.5 mb-0">{t("todoDoneNeedsConfirmation")}</p>}
+          {whyOpen && whyNot.length > 0 && (
+            <div id="todo-why" className="mt-2 rounded-lg bg-white border border-gray-200 p-3 text-sm">
+              <p className="m-0 mb-1 font-semibold">{t("todoWhyTitle")}</p>
+              <ul className="m-0 pl-5 list-disc">
+                {whyNot.map((code) => (
+                  <li key={code} className="mb-1">{t(`todoWhy_${code}`, { group: groupName || t("todoWhyBoard"), requires })}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
       <Card title={t("todoInstruction")} kind={kind}>

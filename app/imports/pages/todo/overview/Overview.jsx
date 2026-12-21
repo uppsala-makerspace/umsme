@@ -1,6 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
+import { PlusIcon } from "@heroicons/react/20/solid";
 import { useTranslation } from "react-i18next";
 import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
@@ -50,7 +51,7 @@ ViewCard.propTypes = {
  * marked when not empty, Att bekräfta only for those who may confirm: the
  * others see there every task waiting, without being asked anything.
  */
-const Overview = ({ loading, error, counts, waiting, managesAny }) => {
+const Overview = ({ loading, error, counts, waiting, managesAny, active }) => {
   const { t } = useTranslation();
   if (loading) return <MainContent><Loader /></MainContent>;
   const c = (view) => counts?.[view] || 0;
@@ -58,6 +59,16 @@ const Overview = ({ loading, error, counts, waiting, managesAny }) => {
   return (
     <MainContent>
       {error && <p className="text-red-600">{error}</p>}
+      {active && (
+        <div className="flex gap-3 mt-1 mb-3">
+          {["task", "routine"].map((kind) => (
+            <Link key={kind} to={`/todo/new/${kind}`}
+              className="flex-1 flex items-center justify-center gap-1 py-2 px-3 rounded-lg border border-black bg-surface text-black no-underline font-semibold">
+              <PlusIcon className="w-5 h-5" aria-hidden="true" />{t(`todoNew_${kind}`)}
+            </Link>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 mt-1">
         <ViewCard view="all" count={c("all")} title={t("todoView_all")} hint={t("todoViewHint_all")} wide dark />
         <ViewCard view="proposed" count={c("proposed")} title={t("todoView_proposed")} hint={t("todoViewHint_proposed")} wide waiting={w("proposed")} />
@@ -79,8 +90,10 @@ Overview.propTypes = {
   counts: PropTypes.object,
   waiting: PropTypes.shape({ mine: PropTypes.number, toConfirm: PropTypes.number, proposed: PropTypes.number }),
   managesAny: PropTypes.bool,
+  // Whether one may write new ones.
+  active: PropTypes.bool,
 };
 
-Overview.defaultProps = { loading: false, error: null, counts: {}, waiting: {}, managesAny: false };
+Overview.defaultProps = { loading: false, error: null, counts: {}, waiting: {}, managesAny: false, active: false };
 
 export default Overview;

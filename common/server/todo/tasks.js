@@ -1,4 +1,5 @@
 import { Meteor } from 'meteor/meteor';
+import { Random } from 'meteor/random';
 import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
@@ -111,19 +112,25 @@ export const createTask = async (fields, { mode }, actor) => {
   await checkContact($set, actor);
   const status = { draft: 'draft', propose: 'proposed', post: 'open', self: 'inProgress' }[mode];
   const now = new Date();
-  const taskId = await Tasks.insertAsync({
-    ...$set,
-    status,
-    ...(mode === 'propose' && fields.selfAssign ? { selfAssign: true } : {}),
-    ...(mode === 'self' ? { takenByMemberId: actor.memberId, takenAt: now } : {}),
-    createdByMemberId: actor.memberId,
-    createdAt: now,
-    updatedAt: now,
-    statusChangedAt: now,
-  });
-  if (fields.image) {
-    const image = await storeImage(fields.image, `task-${taskId}-${Date.now()}`);
-    await Tasks.updateAsync(taskId, { $set: image });
+  // The image first: if it can not be stored, no task is made.
+  const taskId = Random.id();
+  const image = fields.image ? await storeImage(fields.image, `task-${taskId}-${Date.now()}`) : {};
+  try {
+    await Tasks.insertAsync({
+      _id: taskId,
+      ...$set,
+      ...image,
+      status,
+      ...(mode === 'propose' && fields.selfAssign ? { selfAssign: true } : {}),
+      ...(mode === 'self' ? { takenByMemberId: actor.memberId, takenAt: now } : {}),
+      createdByMemberId: actor.memberId,
+      createdAt: now,
+      updatedAt: now,
+      statusChangedAt: now,
+    });
+  } catch (err) {
+    await deleteImage(image.imageFileId);
+    throw err;
   }
   const type = { draft: 'created', propose: 'proposed', post: 'published', self: 'took' }[mode];
   await addLog({ taskId }, { type, memberId: actor.memberId, to: status, at: now });
@@ -238,6 +245,7 @@ export const setTaskImage = async (taskId, image, actor) => {
  * A transition of a task, or a comment on its own:
  *  - propose, publish (open), doSelf (taken by its creator): from a draft;
  *  - approve, reject (back to a draft), assign (a group, `payload.groupId`): a proposal;
+ *  - withdraw (back to a draft): a proposal, by the one who proposed it;
  *  - take, done (Gjort): an open task;
  *  - complete (Klar), release (Släpp): a task in progress, by the one who took it;
  *  - confirm, return (Komplettera): a task to be confirmed;
@@ -278,6 +286,9 @@ export const actOnTask = async (taskId, action, payload, actor) => {
     case 'reject':
       await move(task, 'draft');
       return log('rejected', 'draft');
+    case 'withdraw':
+      await move(task, 'draft');
+      return log('withdrawn', 'draft');
     case 'assign': {
       const groupId = payload?.groupId;
       if (!groupId || !(await Groups.findOneAsync(groupId, { fields: { _id: 1 } }))) throw new Meteor.Error('not-found', 'No such group');

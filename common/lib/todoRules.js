@@ -39,7 +39,7 @@ export const ACTIVE_TASK_STATUSES = ["inProgress", "toConfirm"];
 // edit of its fields, or a comment on its own.
 export const LOG_TYPES = [
   "created", "proposed", "assigned", "approved", "rejected", "published",
-  "took", "done", "completed", "released", "confirmed", "returned", "closed",
+  "took", "done", "completed", "released", "confirmed", "returned", "closed", "withdrawn",
   "archived", "restored", "edited", "comment",
 ];
 
@@ -208,6 +208,9 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
       if (manages) actions.push("edit", "reject");
       if (manages && task.groupId) actions.push("approve");
       if (isAdminish && !task.groupId) actions.push("assign");
+      // The proposer takes it back as a draft, to change it and propose again,
+      // which only an active member may.
+      if (isCreator && (active || isAdminish)) actions.push("withdraw");
       break;
     case "open":
       if (canDo) actions.push("take");
@@ -254,6 +257,7 @@ export const routineActions = (routine, { memberId, isAdminish, active, manages,
       if (manages) actions.push("edit", "reject");
       if (manages && routine.groupId) actions.push("approve");
       if (isAdminish && !routine.groupId) actions.push("assign");
+      if (isCreator && (active || isAdminish)) actions.push("withdraw");
       break;
     case "published":
       if (canDo && !locked) actions.push("take");
@@ -271,4 +275,42 @@ export const routineActions = (routine, { memberId, isAdminish, active, manages,
   }
   if (routine?.status !== "draft" && (manages || isCreator)) actions.push("comment");
   return actions;
+};
+
+const UNDER_THE_GROUP = ["proposed", "open", "inProgress", "published"];
+
+/**
+ * Why someone can not do what they may look for on a routine or task (resolved)
+ * now, for those it concerns: Ändra for one who wrote or took it or manages
+ * some group; Ta and Gjort for one it is open to. Nothing once it is done or
+ * waits to be confirmed: there is nothing left to do, as its step says. Each a code the app
+ * says in words (todoWhy_<code>): what one can do instead where there is
+ * something.
+ *
+ * @param {object} item
+ * @param {"task"|"routine"} kind
+ * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
+ *          managesAny: boolean, locked?: boolean}} who
+ * @param {string[]} actions  what they may do (taskActions, routineActions)
+ * @returns {string[]}
+ */
+export const whyNot = (item, kind, who, actions) => {
+  const reasons = [];
+  const status = item?.status;
+  const isCreator = !!who.memberId && item?.createdByMemberId === who.memberId;
+  const involved = isCreator || (!!who.memberId && [item?.takenByMemberId, item?.doneByMemberId].includes(who.memberId));
+  if (!actions.includes("edit") && UNDER_THE_GROUP.includes(status)) {
+    // Withdrawing it is for one who may propose it again.
+    if (status === "proposed" && isCreator && actions.includes("withdraw")) reasons.push("editProposed");
+    else if (involved) reasons.push("editGroupHas");
+    else if (who.managesAny) reasons.push("editOtherGroup");
+  }
+  const takeable = (kind === "task" && status === "open") || (kind === "routine" && status === "published");
+  if (takeable && !actions.includes("take")) {
+    if (!who.active && !who.isAdminish) reasons.push("takeNotActive");
+    else if (!who.meets) reasons.push("takeRequirements");
+    else if (who.locked) reasons.push("takeLocked");
+  }
+  if (takeable && actions.includes("take") && !actions.includes("done") && !doneAtOnce(item)) reasons.push("doneConfirmedAfter");
+  return reasons;
 };

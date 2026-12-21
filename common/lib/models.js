@@ -1,4 +1,5 @@
 import { RFID_PATTERN, RFID_MAX } from "./rfid";
+import { LOG_TYPES } from "./todoRules";
 
 export const getRoleOptions = () => {
   if (typeof Meteor !== 'undefined' && Meteor.roles) {
@@ -2109,11 +2110,7 @@ export const models = {
     routineId: { type: String, max: 50, optional: true },
     type: {
       type: String,
-      allowedValues: [
-        "created", "proposed", "assigned", "approved", "rejected", "published",
-        "took", "done", "completed", "released", "confirmed", "returned", "closed",
-        "archived", "restored", "edited", "comment",
-      ],
+      allowedValues: LOG_TYPES,
     },
     memberId: { type: String, max: 50, optional: true },
     at: { type: Date },

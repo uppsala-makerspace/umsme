@@ -8,22 +8,30 @@ import CardBase from "./Card";
  * The form fields of the activity and event forms, labelled, in the app's
  * style. Each passes its other props to the element.
  */
-const control =
+export const control =
   "bg-surface border border-black rounded py-2.5 px-3 text-base font-mono w-full box-border focus:outline-none focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 placeholder:text-gray-400 disabled:bg-gray-100 disabled:text-gray-500 disabled:border-gray-300";
 
-export const Field = ({ id, label, hint, children }) => (
+// `note` is a word on the label in grey, as "(valfritt)"; `required` marks
+// it with an asterisk (the control gets aria-required).
+export const Field = ({ id, label, note, required, hint, children }) => (
   <div className="mb-4 w-full">
-    {label && <label htmlFor={id} className="block mb-1 font-bold">{label}</label>}
+    {label && (
+      <label htmlFor={id} className="block mb-1 font-bold">
+        {label}
+        {note && <> <span className="font-normal text-gray-500">{note}</span></>}
+        {required && <> <span className="text-red-600" aria-hidden="true">*</span></>}
+      </label>
+    )}
     {children}
     {hint && <p className="text-gray-500 mt-1 text-xs">{hint}</p>}
   </div>
 );
 
-export const TextField = ({ id, label, hint, value, onChange, multiline = false, ...props }) => (
-  <Field id={id} label={label} hint={hint}>
+export const TextField = ({ id, label, note, required, hint, value, onChange, multiline = false, ...props }) => (
+  <Field id={id} label={label} note={note} required={required} hint={hint}>
     {multiline
-      ? <textarea id={id} rows={5} className={control} value={value} onChange={(e) => onChange(e.target.value)} {...props} />
-      : <input id={id} className={control} value={value} onChange={(e) => onChange(e.target.value)} {...props} />}
+      ? <textarea id={id} rows={5} className={control} value={value} onChange={(e) => onChange(e.target.value)} aria-required={required || undefined} {...props} />
+      : <input id={id} className={control} value={value} onChange={(e) => onChange(e.target.value)} aria-required={required || undefined} {...props} />}
   </Field>
 );
 
@@ -42,11 +50,12 @@ export const ClockField = ({ id, label, hint, value, onChange, ...props }) => (
 );
 
 /** A choice among `options` ({ value, label }), the first being `empty` (value ''). */
-export const SelectField = ({ id, label, hint, value, onChange, options, empty }) => (
-  <Field id={id} label={label} hint={hint}>
+export const SelectField = ({ id, label, note, required, hint, value, onChange, options, empty }) => (
+  <Field id={id} label={label} note={note} required={required} hint={hint}>
     {/* Its own chevron, not the browser's, which sits close to the edge. */}
     <div className="relative">
-      <select id={id} className={`${control} appearance-none pr-10`} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select id={id} className={`${control} appearance-none pr-10`} value={value} onChange={(e) => onChange(e.target.value)}
+        aria-required={required || undefined}>
         {empty !== undefined && <option value="">{empty}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>

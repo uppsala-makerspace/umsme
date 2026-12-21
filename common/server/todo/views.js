@@ -6,8 +6,8 @@ import { Workshops } from '/imports/common/collections/workshops';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Members } from '/imports/common/collections/members';
 import { Certificates } from '/imports/common/collections/certificates';
-import { resolveTask, LEVELS, VIEWS, ACTIVE_TASK_STATUSES } from '/imports/common/lib/todoRules';
-import { manages, managedGroupIds } from './access';
+import { resolveTask, whyNot, LEVELS, VIEWS, ACTIVE_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
+import { manages, meets, managedGroupIds } from './access';
 import { actionsOnTask, getTask } from './tasks';
 import { actionsOnRoutine, getRoutine, routineState } from './routines';
 import { logOf } from './log';
@@ -192,8 +192,8 @@ export const listView = async (view, actor, filters = {}) => {
 
 /**
  * The overview: how many each card's view holds, Klara counting the last
- * DONE_DAYS days, what waits on one by card, and whether one manages any
- * group.
+ * DONE_DAYS days, what waits on one by card, whether one manages any
+ * group, and whether one is active (may write new ones).
  */
 export const overview = async (actor) => {
   const since = new Date(Date.now() - DONE_DAYS * DAY_MS);
@@ -209,6 +209,7 @@ export const overview = async (actor) => {
     waiting,
     // Whether one may confirm anything, for marking Att bekräfta.
     managesAny: managed === null || managed.length > 0,
+    active: actor.active,
   };
 };
 
@@ -276,6 +277,20 @@ const detailOf = (item, lookup) => ({
   updatedAt: item.updatedAt,
 });
 
+/** Why the actor can not do what they may look for on the item's page (whyNot). */
+const reasonsFor = async (item, kind, actor, actions, { managesIt, locked = false }) => {
+  const managed = await managedGroupIds(actor);
+  return whyNot(item, kind, {
+    memberId: actor.memberId,
+    isAdminish: actor.isAdminish,
+    active: actor.active,
+    manages: managesIt,
+    meets: meets(actor, item),
+    managesAny: managed === null || managed.length > 0,
+    locked,
+  }, actions);
+};
+
 const refuseDraft = (doc, actor) => {
   if (doc.status === 'draft' && doc.createdByMemberId !== actor.memberId && !actor.isAdminish) {
     throw new Meteor.Error('not-found', 'No such item');
@@ -293,14 +308,22 @@ export const taskView = async (taskId, actor) => {
   const resolved = resolveTask(task, routine);
   const lookup = await lookupFor([resolved]);
   const imageFromRoutine = !task.imageFileId && !!routine?.imageFileId;
+  const actions = await actionsOnTask(resolved, actor);
+  const managesIt = await manages(actor, resolved.groupId);
   return {
-    ...rowOf(resolved, 'task', lookup, await actionsOnTask(resolved, actor)),
+    ...rowOf(resolved, 'task', lookup, actions),
     ...detailOf(resolved, lookup),
     own: task,
     routineName: routine?.name || null,
+    // The routine's own values and group, which the task shows where it has
+    // none: the form shows them as what an empty field stays.
+    routineFields: routine
+      ? Object.fromEntries([...SHARED_FIELDS, 'groupId'].filter((f) => routine[f] !== undefined).map((f) => [f, routine[f]]))
+      : null,
     spaceMap: await spaceMapOf(resolved.spaceId),
     imageUrl: imageFromRoutine ? todoImageUrl('routine', routine) : todoImageUrl('task', task),
-    manages: await manages(actor, resolved.groupId),
+    manages: managesIt,
+    whyNot: await reasonsFor(resolved, 'task', actor, actions, { managesIt }),
     log: await logView({ taskId }),
   };
 };
@@ -364,15 +387,18 @@ export const routineView = async (routineId, actor) => {
   refuseDraft(routine, actor);
   const lookup = await lookupFor([routine]);
   const state = await routineState(routine);
+  const actions = await actionsOnRoutine(routine, actor, state);
+  const managesIt = await manages(actor, routine.groupId);
   return {
-    ...rowOf(routine, 'routine', lookup, await actionsOnRoutine(routine, actor, state)),
+    ...rowOf(routine, 'routine', lookup, actions),
     ...detailOf(routine, lookup),
     own: routine,
     locked: state.locked,
     spaceMap: await spaceMapOf(routine.spaceId),
     tasks: await tasksOfRoutine(routineId, 0, ROUTINE_TASKS_FIRST),
     imageUrl: todoImageUrl('routine', routine),
-    manages: await manages(actor, routine.groupId),
+    manages: managesIt,
+    whyNot: await reasonsFor(routine, 'routine', actor, actions, { managesIt, locked: state.locked }),
     log: await logView({ routineId }),
   };
 };

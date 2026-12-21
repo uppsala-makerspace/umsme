@@ -8,11 +8,15 @@ import { downscaleImage } from "/imports/lib/images";
  * smaller on the phone (1600 px, JPEG) and uploaded at once with
  * `<prefix>.uploadImage`; for one not created yet the image waits and
  * `uploadPending(id)` uploads it once it is. `load` gives the image as it
- * now is: { url, own }.
+ * now is: { url, own }. `upload` and `removeFrom` replace those methods for
+ * things whose server takes the image otherwise (Att göra).
  *
- * @param {{ prefix: "activities"|"events", docId?: string, load: () => Promise<{ url: string|null, own: boolean }> }} options
+ * @param {{ prefix?: "activities"|"events", docId?: string, load: () => Promise<{ url: string|null, own: boolean }>,
+ *           upload?: (id: string, image: {base64: string, mimeType: string}) => Promise, removeFrom?: (id: string) => Promise }} options
  */
-export const useImage = ({ prefix, docId, load }) => {
+export const useImage = ({ prefix, docId, load, upload, removeFrom }) => {
+  const send = upload || ((id, image) => Meteor.callAsync(`${prefix}.uploadImage`, id, image.base64, image.mimeType));
+  const unset = removeFrom || ((id) => Meteor.callAsync(`${prefix}.removeImage`, id));
   const { t } = useTranslation();
   const [shown, setShown] = useState({ url: null, own: false });
   const [pending, setPending] = useState(null);
@@ -27,7 +31,7 @@ export const useImage = ({ prefix, docId, load }) => {
     try {
       const image = await downscaleImage(file);
       if (docId) {
-        await Meteor.callAsync(`${prefix}.uploadImage`, docId, image.base64, image.mimeType);
+        await send(docId, image);
         await refresh();
       } else {
         setPending(image);
@@ -47,7 +51,7 @@ export const useImage = ({ prefix, docId, load }) => {
     }
     setBusy(true);
     try {
-      await Meteor.callAsync(`${prefix}.removeImage`, docId);
+      await unset(docId);
       await refresh();
     } catch (err) {
       setError(err.reason || err.message);
@@ -58,13 +62,15 @@ export const useImage = ({ prefix, docId, load }) => {
 
   /** Upload the image chosen before the thing existed. */
   const uploadPending = async (id) => {
-    if (pending) await Meteor.callAsync(`${prefix}.uploadImage`, id, pending.base64, pending.mimeType);
+    if (pending) await send(id, pending);
   };
 
   const pendingUrl = pending ? `data:${pending.mimeType};base64,${pending.base64}` : null;
   return {
     setShown,
     uploadPending,
+    // The image chosen before the thing existed, for a server that takes it on creation.
+    pending,
     // ImageCard's props, but for `inherited` and `kind`, which the page knows.
     card: {
       imageUrl: pendingUrl || shown.url,

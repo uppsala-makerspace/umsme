@@ -159,6 +159,24 @@ describe('todo: routines and tasks', function () {
       assert.strictEqual(await TaskLog.find({ taskId: id }).countAsync(), 0);
     });
 
+    it('makes nothing when the image given with a new one can not be stored', async function () {
+      const name = `${prefix}bildfel`;
+      const image = { imageBase64: 'aGVq', mimeType: 'text/plain' };
+      await rejects(createTask(complete({ name, image }), { mode: 'draft' }, as('olle')), 'bad-type');
+      await rejects(createRoutine(complete({ name, image }), { mode: 'draft' }, as('olle')), 'bad-type');
+      assert.strictEqual(await Tasks.find({ name }).countAsync(), 0);
+      assert.strictEqual(await Routines.find({ name }).countAsync(), 0);
+    });
+
+    it('lets the proposer withdraw a proposal to change it, and logs it', async function () {
+      const id = await createTask(complete({ groupId: steering }), { mode: 'propose' }, as('olle'));
+      await rejects(actOnTask(id, 'withdraw', {}, as('anna')), 'not-allowed', 'only the proposer');
+      await actOnTask(id, 'withdraw', {}, as('olle'));
+      assert.strictEqual((await Tasks.findOneAsync(id)).status, 'draft');
+      assert.ok(await TaskLog.findOneAsync({ taskId: id, type: 'withdrawn' }));
+      await removeTask(id, as('olle'));
+    });
+
     it('reports done at once, at the time given, and asks for a photo when required', async function () {
       const id = await createTask(complete({ groupId: steering, resultPhoto: 'required' }), { mode: 'post' }, as('anna'));
       await rejects(actOnTask(id, 'done', {}, as('olle')), 'photo-required');

@@ -49,6 +49,9 @@ export const dayHeading = (t, day, now = new Date()) => {
 export const localInputValue = (date) => dateTime(date).replace(" ", "T");
 
 /** The method error's text, or the general one. */
+/** Fields named in a sentence: "rubrik, instruktion". */
+export const fieldsText = (t, fields) => fields.map((f) => t(`todoField_${f}`)).join(", ");
+
 export const errorText = (t, err) => {
   if (!err) return null;
   if (err.error === "photo-required") return t("todoPhotoRequiredError");
@@ -56,6 +59,10 @@ export const errorText = (t, err) => {
   if (err.error === "not-allowed") return t("todoNotAllowedError");
   if (err.error === "not-found") return t("todoNotFound");
   if (["time-invalid", "time-future", "time-too-old"].includes(err.error)) return t(`todoError_${err.error}`);
+  if (err.error === "incomplete" && err.details?.missing?.length) {
+    return t("todoMissingToPublish", { fields: fieldsText(t, err.details.missing) });
+  }
+  if (err.error === "bad-contact") return t("todoBadContactError");
   return err.reason || err.message || t("todoGeneralError");
 };
 

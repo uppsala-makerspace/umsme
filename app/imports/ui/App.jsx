@@ -66,6 +66,7 @@ const EventCalendar = lazyWithRetry(() => import('/imports/pages/activities/cale
 const TodoOverview = lazyWithRetry(() => import('/imports/pages/todo/overview'));
 const TodoList = lazyWithRetry(() => import('/imports/pages/todo/list'));
 const TodoDetail = lazyWithRetry(() => import('/imports/pages/todo/detail'));
+const TodoEdit = lazyWithRetry(() => import('/imports/pages/todo/edit'));
 const ActivityDetail = lazyWithRetry(() => import('/imports/pages/activities/detail'));
 const ActivityEdit = lazyWithRetry(() => import('/imports/pages/activities/edit'));
 const EventDetail = lazyWithRetry(() => import('/imports/pages/activities/event'));
@@ -104,6 +105,8 @@ export const App = () => {
             <Route path="/todo/list/:view" element={<TodoList />} />
             <Route path="/todo/task/:id" element={<TodoDetail kind="task" />} />
             <Route path="/todo/routine/:id" element={<TodoDetail kind="routine" />} />
+            <Route path="/todo/new/:kind" element={<TodoEdit />} />
+            <Route path="/todo/:kind/:id/edit" element={<TodoEdit />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/certificates" element={<Certificates />} />
             <Route path="/certificates/:certificateId" element={<CertificateDetail />} />

@@ -35,7 +35,7 @@ export const RoutinePosted = {
   },
 };
 export const MustBeConfirmed = {
-  args: { data: { ...taskPage, status: "open", doneByName: null, actions: ["take"], log: taskPage.log.slice(0, 1) } },
+  args: { data: { ...taskPage, status: "open", doneByName: null, actions: ["take"], whyNot: ["doneConfirmedAfter"], log: taskPage.log.slice(0, 1) } },
 };
 export const Taken = {
   args: {
@@ -45,6 +45,14 @@ export const Taken = {
 };
 export const Proposal = {
   args: { data: { ...taskPage, status: "proposed", selfAssign: true, createdByName: "Bo Bas", actions: ["edit", "reject", "approve", "comment"], log: [] } },
+};
+export const OwnProposal = {
+  args: {
+    data: { ...taskPage, status: "proposed", createdByName: "Maja Medlem", manages: false, actions: ["withdraw", "comment"], whyNot: ["editProposed"], log: [] },
+  },
+};
+export const NotForMe = {
+  args: { data: { ...taskPage, status: "open", doneByName: null, manages: false, actions: [], whyNot: ["takeRequirements"], requiredCertificateName: { sv: "Bandsåg" } } },
 };
 export const NotFound = { args: { data: null, error: "Ärendet finns inte." } };
 export const Loading = { args: { loading: true } };

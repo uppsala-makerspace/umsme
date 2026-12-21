@@ -15,3 +15,16 @@ export const Return = {
       text="Säg vad som saknas. Ärendet går tillbaka till den som gjorde det." />
   ),
 };
+
+export const Assign = {
+  render: (args) => (
+    <ActionDialog {...args} title="Fördela" confirmLabel="Fördela" text="Välj gruppen som ska ta hand om förslaget."
+      groups={[{ value: "g1", label: "Styrgrupp Träverkstaden" }, { value: "g2", label: "Lokalgruppen" }]} />
+  ),
+};
+
+export const Remove = {
+  render: (args) => (
+    <ActionDialog {...args} title="Ta bort" confirmLabel="Ta bort" text="Fixa lådan med kablar tas bort helt." noComment />
+  ),
+};

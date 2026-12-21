@@ -26,7 +26,7 @@ export default () => {
 
   return (
     <Layout>
-      <Overview loading={loading} error={error} counts={data.counts} waiting={data.waiting} managesAny={!!data.managesAny} />
+      <Overview loading={loading} error={error} counts={data.counts} waiting={data.waiting} managesAny={!!data.managesAny} active={!!data.active} />
     </Layout>
   );
 };

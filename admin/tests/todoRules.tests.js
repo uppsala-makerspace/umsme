@@ -1,7 +1,7 @@
 import assert from 'assert';
 import {
   resolveTask, inheritedFields, saveMissing, publishMissing, managesGroup, meetsRequirements,
-  taskActions, routineActions, completedStatus, approvedStatus, doneAtOnce, photoRequired, hasOwnFields, doneTimeError,
+  taskActions, routineActions, completedStatus, approvedStatus, doneAtOnce, photoRequired, hasOwnFields, doneTimeError, whyNot,
 } from '/imports/common/lib/todoRules';
 
 const base = { name: 'Tömma spånsugen', instruction: 'Byt säcken', estimate: '15m', level: 'anyone', checklist: ['Stäng av', 'Byt säck'], groupId: 'g1' };
@@ -96,6 +96,12 @@ describe('todo rules', function () {
       assert.deepStrictEqual(taskActions(unspecified, who({ isAdminish: true, manages: true })), ['edit', 'reject', 'assign', 'comment']);
     });
 
+    it('lets the proposer withdraw a proposal back to a draft, but not change it', function () {
+      const mine = { ...base, status: 'proposed', createdByMemberId: 'me' };
+      assert.deepStrictEqual(taskActions(mine, who()), ['withdraw', 'comment']);
+      assert.deepStrictEqual(taskActions(mine, who({ active: false })), ['comment'], 'not one who could not propose it again');
+    });
+
     it('lets an active member who holds what it asks take an open task, and do it at once without confirmation', function () {
       const open = { ...base, status: 'open', createdByMemberId: 'other' };
       assert.deepStrictEqual(taskActions(open, who()), ['take', 'done']);
@@ -121,6 +127,35 @@ describe('todo rules', function () {
     it('leaves a done or closed task as it is, but for comments', function () {
       assert.deepStrictEqual(taskActions({ ...base, status: 'done', doneByMemberId: 'me' }, who({ manages: true })), ['comment']);
       assert.deepStrictEqual(taskActions({ ...base, status: 'closed' }, who()), []);
+    });
+  });
+
+  describe('why one can not', function () {
+    const why = (item, over = {}, kind = 'task') => {
+      const w = { ...who(), managesAny: false, ...over };
+      const actions = kind === 'task' ? taskActions(item, w) : routineActions(item, w);
+      return whyNot(item, kind, w, actions);
+    };
+    it('says why one can not change one’s own proposal or task, and nothing once it is done', function () {
+      assert.deepStrictEqual(why({ ...base, status: 'proposed', createdByMemberId: 'me' }), ['editProposed']);
+      assert.deepStrictEqual(why({ ...base, status: 'proposed', createdByMemberId: 'me' }, { active: false }), ['editGroupHas']);
+      assert.deepStrictEqual(why({ ...base, status: 'inProgress', createdByMemberId: 'other', takenByMemberId: 'me' }), ['editGroupHas']);
+      assert.deepStrictEqual(why({ ...base, status: 'done', createdByMemberId: 'other', doneByMemberId: 'me' }, { managesAny: true }), []);
+      assert.deepStrictEqual(why({ ...base, status: 'toConfirm', createdByMemberId: 'other', doneByMemberId: 'me' }), []);
+    });
+    it('says nothing on change to those not concerned, but to those who manage another group', function () {
+      const open = { ...base, status: 'open', createdByMemberId: 'other' };
+      assert.deepStrictEqual(why(open), []);
+      assert.deepStrictEqual(why(open, { managesAny: true }), ['editOtherGroup']);
+      assert.deepStrictEqual(why(open, { manages: true, managesAny: true }), []);
+    });
+    it('says why one can not take, and that Gjort waits for one confirmed afterwards', function () {
+      const open = { ...base, status: 'open', createdByMemberId: 'other' };
+      assert.deepStrictEqual(why(open, { active: false }), ['takeNotActive']);
+      assert.deepStrictEqual(why(open, { meets: false }), ['takeRequirements']);
+      assert.deepStrictEqual(why({ ...open, confirmation: 'after' }), ['doneConfirmedAfter']);
+      const routine = { ...base, status: 'published', createdByMemberId: 'other' };
+      assert.deepStrictEqual(why(routine, { locked: true }, 'routine'), ['takeLocked']);
     });
   });
 

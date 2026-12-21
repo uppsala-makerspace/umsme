@@ -95,6 +95,23 @@ plus stängt (behövs inte längre) och avslaget förslag.
   rutinens ärenden, Logg. Band: grått för rutiner, sand för ärenden.
 - Listraderna: bara etiketterna Rutin och Från rutin; steget står först i den grå raden.
 
+### Beslut under fas 3
+
+- Översikten har knapparna Nytt ärende och Ny rutin för aktiva medlemmar; formuläret
+  ligger på /todo/new/:kind och ändringen på /todo/:kind/:id/edit.
+- Formuläret i kort som aktivitetens: Bild, Vad ska göras (namn, instruktion, steg, klart
+  betyder), Var och vem (grupp, verkstad, plats, fråga), Hur (tid, nivå, bekräftelse,
+  foto, krav). Knapparna följer om man hanterar gruppen: Lägg ut, Gör själv och Spara
+  utkast, annars Föreslå och Spara utkast; det som saknas för att lägga ut står under.
+- Ett ärende från en rutin visar rutinens värden som platshållare; tomt fält följer rutinen.
+- Ändra, Fördela (styrelsen väljer grupp för ett förslag utan grupp) och Ta bort (bara
+  bekräftelse, ingen kommentar) på detaljsidan. Avslå kräver en kommentar, som Komplettera.
+- Den som föreslog kan inte ändra sitt förslag men kan Dra tillbaka det till utkast
+  (loggas), ändra och föreslå igen; gruppen granskar aldrig något som ändras under dem.
+- Varför man inte kan: ett frågetecken till höger om knapparna fäller ut en ruta (stängd
+  från början) med skälen för Ändra, Ta och Gjort, för dem det gäller (whyNot i
+  todoRules.js); inget frågetecken på det som är gjort eller väntar på bekräftelse. Den gråade Gjort-knappen är borta; dess förklaring står där.
+
 ## Faser
 
 1. **Datamodell och regler**: kollektioner `Routines`, `Tasks`, `TaskEvents` med scheman;

@@ -7,6 +7,7 @@ export default {
     counts: { all: 58, proposed: 3, open: 7, routines: 12, mine: 2, inProgress: 4, toConfirm: 1, done: 23 },
     waiting: { mine: 1, toConfirm: 1, proposed: 2 },
     managesAny: true,
+    active: true,
   },
 };
 

@@ -1,4 +1,5 @@
 import { Meteor } from 'meteor/meteor';
+import { Random } from 'meteor/random';
 import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
@@ -111,12 +112,16 @@ export const createRoutine = async (fields, { mode }, actor) => {
   await checkContact($set, actor);
   const status = { draft: 'draft', propose: 'proposed', publish: 'published' }[mode];
   const now = new Date();
-  const routineId = await Routines.insertAsync({
-    ...$set, status, createdByMemberId: actor.memberId, createdAt: now, updatedAt: now, statusChangedAt: now,
-  });
-  if (fields.image) {
-    const image = await storeImage(fields.image, `routine-${routineId}-${Date.now()}`);
-    await Routines.updateAsync(routineId, { $set: image });
+  // The image first: if it can not be stored, no routine is made.
+  const routineId = Random.id();
+  const image = fields.image ? await storeImage(fields.image, `routine-${routineId}-${Date.now()}`) : {};
+  try {
+    await Routines.insertAsync({
+      _id: routineId, ...$set, ...image, status, createdByMemberId: actor.memberId, createdAt: now, updatedAt: now, statusChangedAt: now,
+    });
+  } catch (err) {
+    await deleteImage(image.imageFileId);
+    throw err;
   }
   await addLog({ routineId }, { type: mode === 'propose' ? 'proposed' : mode === 'publish' ? 'published' : 'created', memberId: actor.memberId, to: status, at: now });
   return routineId;
@@ -193,6 +198,9 @@ export const actOnRoutine = async (routineId, action, payload, actor) => {
     case 'reject':
       await move(routine, 'draft');
       return log('rejected', 'draft');
+    case 'withdraw':
+      await move(routine, 'draft');
+      return log('withdrawn', 'draft');
     case 'assign': {
       const groupId = payload?.groupId;
       if (!groupId || !(await Groups.findOneAsync(groupId, { fields: { _id: 1 } }))) throw new Meteor.Error('not-found', 'No such group');
