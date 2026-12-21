@@ -150,6 +150,7 @@ const PAGE_TITLES = {
   "/workshops": "workshops",
   "/calendar": "navCalendar",
   "/activities": "activities",
+  "/todo": "navTodo",
 };
 
 // Drill-down pages get a back arrow in the top bar (top-level pages never
@@ -174,6 +175,9 @@ const DETAIL_PAGES = [
   { pattern: "/events/new", fallback: "/calendar" },
   { pattern: "/events/:eventId/edit", fallback: "/calendar" },
   { pattern: "/events/:eventId", fallback: "/calendar" },
+  { pattern: "/todo/list/:view", fallback: "/todo" },
+  { pattern: "/todo/task/:id", fallback: "/todo" },
+  { pattern: "/todo/routine/:id", fallback: "/todo" },
   { pattern: "/certificates/:certificateId", fallback: "/certificates" },
   { pattern: "/certificates/:certificateId/test", fallback: "/certificates" },
   // Deep-linked (e.g. from a notification), so there is nothing to go back to:

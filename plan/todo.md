@@ -51,8 +51,9 @@ plus stängt (behövs inte längre) och avslaget förslag.
 
 - Namn, instruktion, uppskattad tid, nivå krävs alltid för att spara (även utkast).
 - Uppskattad tid: fasta steg 5 min, 15 min, 30 min, 1 h, 2 h, halvdag, heldag, flera dagar.
-- Nivå: Passar alla (kräver checklista), Kräver vana (kräver vad klart betyder),
-  Eget upplägg (kräver vad klart betyder och kontaktperson) – minimikrav för att publicera.
+- Nivå: Nybörjare (kräver checklista), Van medlem (kräver vad klart betyder),
+  Självgående (kräver vad klart betyder och kontaktperson) – minimikrav för att publicera.
+  Namnen svarar alla på vem ärendet passar för (beslutat i fas 2).
 - Bild som visar vad som ska göras; checklista med moment (visas bara, bockas inte av).
 - Ansvarig grupp, verkstad/intresseområde (visas vid), rum (Spaces).
 - Vad klart betyder; kontaktperson: medlem i ansvarig grupp (och styrgrupp),
@@ -71,6 +72,28 @@ plus stängt (behövs inte längre) och avslaget förslag.
 - Klara: senaste 30 dagarna, ladda fler.
 - Sektion Att göra på verkstadssidan, intresseområdets sida och gruppsidan.
 - Admin: fullt CRUD, som för aktiviteter.
+
+### Beslut under fas 2
+
+- Översiktens kort har korta namn (Öppna, Mina …); vyns rubrik det långa (Mina ärenden …)
+  och är en väljare mellan vyerna, med antal och röda siffror. Byte i väljaren ersätter
+  vyn i historiken, så tillbakapilen leder till översikten. Toppfältet visar bara
+  tillbakapilen, som på appens andra undersidor.
+- Att bekräfta syns alltid; den som inte bekräftar ser där alla ärenden som väntar, utan
+  knappar. Röda siffror på korten Mina, Att bekräfta och Föreslagna, som summerar fliken.
+- Nivåerna heter Nybörjare, Van medlem, Självgående (alla svarar på vem det passar).
+- En knapp per rad: Gjort på rutiner som inte bekräftas efteråt, Ta på allt annat;
+  övriga handlingar på detaljsidan (Gjort först, sedan Ta, Lägg ut).
+- Lägg ut (en rutin som öppet ärende) får alla aktiva medlemmar, med valfri kommentar;
+  en åt gången per rutin, och Ta/Gjort på rutinen tar det utlagda ärendet. Bara gruppen
+  får ge det utlagda egna fält.
+- Ärenden från en rutin märks ↻ Från rutin och länkar till rutinen i Bra att veta;
+  rutinens sida listar sina ärenden (igång först, sedan klara), tre först, tio per
+  Visa äldre.
+- Detaljsidan i kort som aktivitetssidorna: Så gör du (numrerade steg, Klart betyder i
+  egen ruta), Bra att veta (tabell; verkstad, plats på kartan och grupp som länkar),
+  rutinens ärenden, Logg. Band: grått för rutiner, sand för ärenden.
+- Listraderna: bara etiketterna Rutin och Från rutin; steget står först i den grå raden.
 
 ## Faser
 

@@ -74,6 +74,7 @@ export const HamburgerMenu = () => {
               { to: "/profile", label: "myProfile" },
               { to: "/messages", label: "messages" },
               { to: "/certificates", label: "certificates" },
+              { to: "/map", label: "navMap" },
               { to: "/groups", label: "groups" },
               { to: "/tool", label: "viewTools" },
               { to: "/storage", label: "myBox" },

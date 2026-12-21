@@ -9,6 +9,7 @@ import { ExpenseAccounts } from "/imports/common/collections/expenseAccounts";
 import { memberStatus } from "/imports/common/lib/utils";
 import { REVIEWER_ROLES, approvableAccountIds, assignedAccountIds } from "/imports/common/lib/expenseApproval";
 import { memberForUser } from "/imports/common/server/memberForUser";
+import { actorFor } from "/imports/common/server/todo";
 import { spaceIconUrlFor } from "/imports/common/server/workshopImage";
 import { mayEditGroup, mayApproveAsMember } from "/imports/common/lib/groupRules";
 
@@ -489,4 +490,15 @@ export const spacesMapView = async (entity) => {
       iconUrl: spaceIconUrlFor(s),
     })),
   };
+};
+
+/**
+ * Who acts on Att göra for the logged-in user, as `member`: board and admin
+ * are adminish, and they and active members may take and do.
+ */
+export const todoActorFor = async (member) => {
+  const userId = Meteor.userId();
+  const isAdminish = await Roles.userIsInRoleAsync(userId, ["admin", "board"]);
+  const active = isAdminish || (await isActiveMember(member));
+  return actorFor({ member, userId, isAdminish, active });
 };

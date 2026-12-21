@@ -4,7 +4,7 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
-  routineActions, saveMissing, publishMissing, ACTIVE_TASK_STATUSES,
+  routineActions, saveMissing, publishMissing, hasOwnFields, SHARED_FIELDS, ACTIVE_TASK_STATUSES,
 } from '/imports/common/lib/todoRules';
 import { todoChanges, changedFields, contactAllowed } from './fields';
 import { manages, meets } from './access';
@@ -28,20 +28,45 @@ export const getRoutine = async (routineId) => {
   return routine;
 };
 
-/** Whether one of the routine's tasks is still being worked on: then it can not be taken again. */
-export const routineLocked = async (routineId) =>
-  !!(await Tasks.findOneAsync({ routineId, status: { $in: ACTIVE_TASK_STATUSES } }, { fields: { _id: 1 } }));
+/**
+ * Where the routine itself stands, from one read of its tasks under way:
+ * `locked` when one is taken or waits for confirmation, so that it can not be
+ * taken again, and `posted`, the task open for anyone posted (Lägg ut) as the
+ * routine is, which Ta and Gjort on the routine then take. A task its group
+ * posted with fields of its own is another thing to do and counts for
+ * neither. A routine not published has neither.
+ *
+ * @returns {Promise<{locked: boolean, posted: object|null}>}
+ */
+export const routineState = async (routine) => {
+  if (routine.status !== 'published') return { locked: false, posted: null };
+  const fields = Object.fromEntries(['status', 'createdAt', ...SHARED_FIELDS].map((f) => [f, 1]));
+  const own = (await Tasks.find(
+    { routineId: routine._id, status: { $in: ['open', ...ACTIVE_TASK_STATUSES] } },
+    { sort: { createdAt: 1, _id: 1 }, fields },
+  ).fetchAsync()).filter((task) => !hasOwnFields(task));
+  return {
+    locked: own.some((task) => ACTIVE_TASK_STATUSES.includes(task.status)),
+    posted: own.find((task) => task.status === 'open') || null,
+  };
+};
 
-/** What the actor may do with a routine now. */
-export const actionsOnRoutine = async (routine, actor) =>
-  routineActions(routine, {
+/** Whether the routine itself is being worked on (routineState). */
+export const routineLocked = async (routineId) => (await routineState(await getRoutine(routineId))).locked;
+
+/** What the actor may do with a routine now; `state` when already read (routineState). */
+export const actionsOnRoutine = async (routine, actor, state) => {
+  const { locked, posted } = state || await routineState(routine);
+  return routineActions(routine, {
     memberId: actor.memberId,
     isAdminish: actor.isAdminish,
     active: actor.active,
     manages: await manages(actor, routine.groupId),
     meets: meets(actor, routine),
-    locked: routine.status === 'published' ? await routineLocked(routine._id) : false,
+    locked,
+    posted: !!posted,
   });
+};
 
 const requireAction = async (routine, actor, action) => {
   if (!(await actionsOnRoutine(routine, actor)).includes(action)) refuse();

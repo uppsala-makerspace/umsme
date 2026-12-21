@@ -25,6 +25,9 @@ export const CONFIRMATIONS = ["none", "after"];
 // Whether a photo of the result is asked for when it is done.
 export const RESULT_PHOTOS = ["none", "optional", "required"];
 
+// The views of the one list, each a card of the overview (common/server/todo/views.js).
+export const VIEWS = ["all", "proposed", "open", "routines", "mine", "inProgress", "toConfirm", "done"];
+
 export const ROUTINE_STATUSES = ["draft", "proposed", "published", "archived"];
 export const TASK_STATUSES = ["draft", "proposed", "open", "inProgress", "toConfirm", "done", "closed"];
 
@@ -72,6 +75,30 @@ const isSet = (value) => {
 /** The fields of a task that it takes from its routine, having none of its own. */
 export const inheritedFields = (task, routine) =>
   routine ? SHARED_FIELDS.filter((f) => !isSet(task?.[f]) && isSet(routine[f])) : [];
+
+// How far ahead (a phone's clock a little fast) and back a reported time of
+// Gjort or Klar may be.
+export const DONE_TIME_AHEAD_MS = 5 * 60000;
+export const DONE_TIME_BACK_DAYS = 366;
+
+/**
+ * Why a reported time of Gjort or Klar is refused, as the error code the app
+ * translates: 'time-invalid', 'time-future' or 'time-too-old'; null when it
+ * will do.
+ */
+export const doneTimeError = (at, now = new Date()) => {
+  if (!(at instanceof Date) || Number.isNaN(at.getTime())) return "time-invalid";
+  if (at.getTime() > now.getTime() + DONE_TIME_AHEAD_MS) return "time-future";
+  if (at.getTime() < now.getTime() - DONE_TIME_BACK_DAYS * 86400000) return "time-too-old";
+  return null;
+};
+
+/**
+ * Whether a task of a routine has values of its own over the routine's, as
+ * when its group posts it with another name, a photo or a requirement:
+ * then it is not simply the routine, done once.
+ */
+export const hasOwnFields = (task) => SHARED_FIELDS.some((f) => isSet(task?.[f]));
 
 /**
  * A task as it is shown: its own values, and the routine's where it has none.
@@ -206,11 +233,12 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
  *
  * @param {object} routine
  * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
- *          locked: boolean}} who
- *   `locked` when one of its tasks is still being worked on (ACTIVE_TASK_STATUSES).
+ *          locked: boolean, posted: boolean}} who
+ *   `locked` when one of its tasks is still being worked on (ACTIVE_TASK_STATUSES),
+ *   `posted` when one is open for anyone to take.
  * @returns {string[]}
  */
-export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, locked }) => {
+export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, locked, posted }) => {
   const actions = [];
   const isCreator = !!memberId && routine?.createdByMemberId === memberId;
   const canDo = (active || isAdminish) && meets;
@@ -230,7 +258,10 @@ export const routineActions = (routine, { memberId, isAdminish, active, manages,
     case "published":
       if (canDo && !locked) actions.push("take");
       if (canDo && doneAtOnce(routine)) actions.push("done");
-      if (manages) actions.push("edit", "post", "archive");
+      // Any active member may see that it is needed and post it, open for
+      // anyone, without doing it; one at a time, and not while it is done.
+      if ((active || isAdminish) && !locked && !posted) actions.push("post");
+      if (manages) actions.push("edit", "archive");
       break;
     case "archived":
       if (manages) actions.push("restore");

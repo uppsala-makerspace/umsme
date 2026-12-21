@@ -4,14 +4,14 @@ import { useTranslation } from "react-i18next";
 import {
   HomeIcon as HomeOutline,
   LockOpenIcon as LockOutline,
-  MapIcon as MapOutline,
+  CheckCircleIcon as TodoOutline,
   CalendarDaysIcon as CalendarOutline,
   WrenchScrewdriverIcon as WrenchOutline,
 } from "@heroicons/react/24/outline";
 import {
   HomeIcon as HomeSolid,
   LockOpenIcon as LockSolid,
-  MapIcon as MapSolid,
+  CheckCircleIcon as TodoSolid,
   CalendarDaysIcon as CalendarSolid,
   WrenchScrewdriverIcon as WrenchSolid,
 } from "@heroicons/react/24/solid";
@@ -20,12 +20,14 @@ import { MemberInfoContext } from "/imports/context/MemberInfoContext";
 // Certificates moved to the hamburger menu when Workshops took its tab slot
 // (certificates are also reachable from each workshop's page), and the
 // Google calendar when the activities' events took its slot and its name.
-// The activities themselves are a card on the home page.
+// The activities themselves are a card on the home page. The map moved to
+// the hamburger menu when Att göra took its slot (it is also on every
+// workshop's page).
 const navItems = [
   { path: "/", labelKey: "navHome", OutlineIcon: HomeOutline, SolidIcon: HomeSolid, exact: true },
   { path: "/unlock", labelKey: "navDoors", OutlineIcon: LockOutline, SolidIcon: LockSolid },
   { path: "/workshops", labelKey: "navWorkshops", OutlineIcon: WrenchOutline, SolidIcon: WrenchSolid },
-  { path: "/map", labelKey: "navMap", OutlineIcon: MapOutline, SolidIcon: MapSolid },
+  { path: "/todo", labelKey: "navTodo", OutlineIcon: TodoOutline, SolidIcon: TodoSolid },
   { path: "/calendar", labelKey: "navCalendar", OutlineIcon: CalendarOutline, SolidIcon: CalendarSolid },
 ];
 
@@ -33,9 +35,13 @@ export default () => {
   const { t } = useTranslation();
   const location = useLocation();
   // The events to come one has a seat at, in red on the calendar's icon, as
-  // the home page counts what waits on the reader.
+  // the home page counts what waits on the reader; on Att göra one's tasks in
+  // progress and what waits for one's confirmation or approval.
   const { memberInfo } = useContext(MemberInfoContext);
-  const counts = { "/calendar": memberInfo?.upcomingRegistrations || 0 };
+  const counts = {
+    "/calendar": memberInfo?.upcomingRegistrations || 0,
+    "/todo": memberInfo?.todoBadge || 0,
+  };
 
   const isActive = (item) => {
     if (item.exact) {

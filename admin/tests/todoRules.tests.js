@@ -1,7 +1,7 @@
 import assert from 'assert';
 import {
   resolveTask, inheritedFields, saveMissing, publishMissing, managesGroup, meetsRequirements,
-  taskActions, routineActions, completedStatus, approvedStatus, doneAtOnce, photoRequired,
+  taskActions, routineActions, completedStatus, approvedStatus, doneAtOnce, photoRequired, hasOwnFields, doneTimeError,
 } from '/imports/common/lib/todoRules';
 
 const base = { name: 'Tömma spånsugen', instruction: 'Byt säcken', estimate: '15m', level: 'anyone', checklist: ['Stäng av', 'Byt säck'], groupId: 'g1' };
@@ -124,15 +124,40 @@ describe('todo rules', function () {
     });
   });
 
+  describe('when Gjort or Klar can have been done', function () {
+    it('not ahead but for a fast clock, nor more than a year back', function () {
+      const now = new Date('2026-12-21T12:00:00');
+      assert.strictEqual(doneTimeError(new Date('2026-12-21T12:04:00'), now), null);
+      assert.strictEqual(doneTimeError(new Date('2026-12-21T12:06:00'), now), 'time-future');
+      assert.strictEqual(doneTimeError(new Date('2025-12-21T12:00:00'), now), null);
+      assert.strictEqual(doneTimeError(new Date('2025-12-01T12:00:00'), now), 'time-too-old');
+      assert.strictEqual(doneTimeError(new Date(NaN), now), 'time-invalid');
+    });
+  });
+
+  describe('a task of a routine with values of its own', function () {
+    it('has them only where a shared field is set, an empty list not counting', function () {
+      assert.strictEqual(hasOwnFields({ routineId: 'r', groupId: 'g', status: 'open', checklist: [] }), false);
+      assert.strictEqual(hasOwnFields({ routineId: 'r', name: 'Sopa inför öppet hus' }), true);
+      assert.strictEqual(hasOwnFields({ routineId: 'r', resultPhoto: 'required' }), true);
+    });
+  });
+
   describe('what one may do with a routine', function () {
     const routine = { ...base, status: 'published', createdByMemberId: 'other' };
     it('lets anyone who may take and do it, unless one of its tasks is in progress', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false }), ['take', 'done']);
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: true }), ['done'], 'locked: Gjort still goes');
-      assert.deepStrictEqual(routineActions({ ...routine, confirmation: 'after' }, { ...who(), locked: false }), ['take']);
+      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false, posted: true }), ['take', 'done']);
+      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: true, posted: true }), ['done'], 'locked: Gjort still goes');
+      assert.deepStrictEqual(routineActions({ ...routine, confirmation: 'after' }, { ...who(), locked: false, posted: true }), ['take']);
     });
-    it('lets its group edit, post, archive and restore it', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who({ manages: true }), locked: false }), ['take', 'done', 'edit', 'post', 'archive', 'comment']);
+    it('lets any active member post it, one at a time and not while it is done', function () {
+      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false, posted: false }), ['take', 'done', 'post']);
+      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false, posted: true }), ['take', 'done']);
+      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: true, posted: false }), ['done']);
+      assert.deepStrictEqual(routineActions(routine, { ...who({ active: false }), locked: false, posted: false }), []);
+    });
+    it('lets its group edit, archive and restore it', function () {
+      assert.deepStrictEqual(routineActions(routine, { ...who({ manages: true }), locked: false, posted: true }), ['take', 'done', 'edit', 'archive', 'comment']);
       assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who({ manages: true }), locked: false }), ['restore', 'comment']);
       assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who(), locked: false }), []);
     });

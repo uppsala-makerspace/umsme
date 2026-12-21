@@ -78,10 +78,10 @@ export const READ_ONLY_METHODS = new Set([
 
   // Att göra (taking, doing and every change stay blocked)
   "todo.overview",
-  "todo.badge",
   "todo.list",
   "todo.task",
   "todo.routine",
+  "todo.routineTasks",
   "todo.section",
   "todo.choices",
   "todo.contactChoices",

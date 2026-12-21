@@ -4,14 +4,14 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
-  taskActions, resolveTask, saveMissing, publishMissing, photoRequired, completedStatus, approvedStatus,
+  taskActions, resolveTask, saveMissing, publishMissing, photoRequired, completedStatus, approvedStatus, doneTimeError,
 } from '/imports/common/lib/todoRules';
 import { todoChanges, changedFields, contactAllowed } from './fields';
 import { manages, meets } from './access';
 import { recordChange } from '/imports/common/server/auditLog';
 import { addLog } from './log';
 import { storeImage, deleteImage } from './images';
-import { getRoutine, actionsOnRoutine } from './routines';
+import { getRoutine, actionsOnRoutine, routineState } from './routines';
 
 /**
  * Tasks (plan/todo.md): one time something is done, of a routine or on its
@@ -67,16 +67,11 @@ const move = async (task, to, $set = {}, $unset = {}) => {
   if (!n) throw conflict();
 };
 
-/**
- * When it was done, as the doer says: not in the future (a few minutes'
- * slack for clocks), and not more than a year back. Now when not given.
- */
+/** When it was done, as reported: now if not given; refused as doneTimeError says. */
 const doneTime = (at) => {
-  const now = new Date();
-  if (!at) return now;
-  if (!(at instanceof Date) || Number.isNaN(at.getTime())) throw new Meteor.Error('bad-value', 'When it was done is a time');
-  if (at.getTime() > now.getTime() + 5 * 60000) throw new Meteor.Error('bad-value', 'It can not be done in the future');
-  if (at.getTime() < now.getTime() - 366 * 86400000) throw new Meteor.Error('bad-value', 'That is more than a year ago');
+  if (!at) return new Date();
+  const error = doneTimeError(at);
+  if (error) throw new Meteor.Error(error, 'Not a time it can have been done');
   return at;
 };
 
@@ -137,8 +132,10 @@ export const createTask = async (fields, { mode }, actor) => {
 
 /**
  * Make a task of a published routine: take it (Ta), report it done at once
- * (Gjort), or, for one who manages its group, post it open for anyone with
- * `fields` of its own over the routine's.
+ * (Gjort), or post it open for anyone (Lägg ut), which any active member may
+ * who sees it is needed, with a comment on why; only its group may give the
+ * posted task `fields` of its own over the routine's. Taken or done while a
+ * task of it is posted, it is that task that is taken or done.
  *
  * @param {{mode: 'take'|'done'|'post', fields?: object, at?: Date, comment?: string,
  *          image?: {imageBase64: string, mimeType: string}}} args
@@ -148,7 +145,18 @@ export const taskFromRoutine = async (routineId, { mode, fields = {}, ...payload
   const routine = await getRoutine(routineId);
   const action = { take: 'take', done: 'done', post: 'post' }[mode];
   if (!action) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
-  if (!(await actionsOnRoutine(routine, actor)).includes(action)) refuse();
+  const state = await routineState(routine);
+  if (!(await actionsOnRoutine(routine, actor, state)).includes(action)) refuse();
+  if (mode === 'post' && Object.keys(fields).length && !(await manages(actor, routine.groupId))) {
+    refuse('Only its group may change what is posted');
+  }
+  if (mode !== 'post') {
+    const { posted } = state;
+    if (posted) {
+      await actOnTask(posted._id, action, payload, actor);
+      return posted._id;
+    }
+  }
   const now = new Date();
   const own = mode === 'post' ? (await todoChanges(fields, { inherit: true })).$set : {};
   const base = {
@@ -164,7 +172,7 @@ export const taskFromRoutine = async (routineId, { mode, fields = {}, ...payload
     const resolved = resolveTask(own, routine);
     await checkContact(resolved, actor);
     const taskId = await Tasks.insertAsync({ ...base, status: 'open' });
-    await addLog({ taskId }, { type: 'published', memberId: actor.memberId, to: 'open', at: now });
+    await addLog({ taskId }, { type: 'published', memberId: actor.memberId, to: 'open', at: now, comment: payload.comment });
     return taskId;
   }
   if (mode === 'take') {

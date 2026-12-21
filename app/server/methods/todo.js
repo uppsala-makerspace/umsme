@@ -1,6 +1,5 @@
 import { Meteor } from "meteor/meteor";
 import { check, Match } from "meteor/check";
-import { Roles } from "meteor/roles";
 import { Groups } from "/imports/common/collections/groups";
 import { GroupMemberships } from "/imports/common/collections/groupMemberships";
 import { Workshops } from "/imports/common/collections/workshops";
@@ -8,12 +7,12 @@ import { Spaces } from "/imports/common/collections/spaces";
 import { Members } from "/imports/common/collections/members";
 import { Certificates } from "/imports/common/collections/certificates";
 import {
-  actorFor, managedGroupIds,
+  managedGroupIds,
   createRoutine, updateRoutine, setRoutineImage, actOnRoutine, removeRoutine,
   createTask, taskFromRoutine, updateTask, setTaskImage, actOnTask, removeTask,
-  listView, overview, badgeCount, taskView, routineView, sectionView,
+  listView, overview, taskView, routineView, routineTasks, sectionView,
 } from "/imports/common/server/todo";
-import { findMemberForUser, isActiveMember } from "./utils";
+import { findMemberForUser, todoActorFor } from "./utils";
 
 /**
  * Att göra for members (plan/todo.md). Everyone sees what is published and
@@ -26,10 +25,7 @@ import { findMemberForUser, isActiveMember } from "./utils";
 const caller = async () => {
   const member = await findMemberForUser();
   if (!member) throw new Meteor.Error("not-found", "Member not found");
-  const userId = Meteor.userId();
-  const isAdminish = await Roles.userIsInRoleAsync(userId, ["admin", "board"]);
-  const active = isAdminish || (await isActiveMember(member));
-  return actorFor({ member, userId, isAdminish, active });
+  return todoActorFor(member);
 };
 
 const Image = { imageBase64: String, mimeType: String };
@@ -74,12 +70,6 @@ Meteor.methods({
 
   "todo.overview": async () => overview(await caller()),
 
-  "todo.badge": async () => {
-    const member = await findMemberForUser();
-    if (!member) return 0;
-    return badgeCount(await caller());
-  },
-
   "todo.list": async (view, filters) => {
     check(view, String);
     check(filters, Filters);
@@ -94,6 +84,13 @@ Meteor.methods({
   "todo.routine": async (routineId) => {
     check(routineId, String);
     return routineView(routineId, await caller());
+  },
+
+  /** More of the tasks made from a routine, for its page (Visa äldre): ten at a time from `skip`. */
+  "todo.routineTasks": async (routineId, skip) => {
+    check(routineId, String);
+    check(skip, Match.Integer);
+    return routineTasks(routineId, await caller(), Math.max(0, skip));
   },
 
   /** The open tasks and routines on a workshop's, area of interest's or group's page. */

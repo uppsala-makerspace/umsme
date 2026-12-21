@@ -6,7 +6,7 @@ import { Groups } from "/imports/common/collections/groups";
 import { Activities } from "/imports/common/collections/activities";
 import { GroupMemberships } from "/imports/common/collections/groupMemberships";
 import { memberStatus } from '/imports/common/lib/utils';
-import { findMemberForUser, findForUser, expenseAccessAllowed, reviewAccountIdsFor, requestsToApprove } from "/server/methods/utils";
+import { findMemberForUser, findForUser, expenseAccessAllowed, reviewAccountIdsFor, requestsToApprove, todoActorFor } from "/server/methods/utils";
 import { Expenses } from "/imports/common/collections/expenses";
 import Invites from "/imports/common/collections/Invites";
 import { invitationFor, formerFamilyMembers as formerFamilyMembersOf } from "/imports/common/server/members/family";
@@ -14,6 +14,7 @@ import { Accounts } from "meteor/accounts-base";
 import { touchLastSeen } from "/imports/common/server/users/lastSeen";
 import { Events } from "/imports/common/collections/events";
 import { EventRegistrations } from "/imports/common/collections/eventRegistrations";
+import { badgeCount } from "/imports/common/server/todo";
 
 Meteor.methods({
   findMemberForUser: findMemberForUser,
@@ -152,6 +153,10 @@ Meteor.methods({
       ? await Events.find({ _id: { $in: seatEventIds }, end: { $gte: new Date() }, status: { $ne: "cancelled" } }).countAsync()
       : 0;
 
-    return Object.assign(info, {memberships, status, familyMembers, familyInvites, formerFamilyMembers, invite, paying, liabilityDate, liabilityOutdated, swishAllowed, expensesAllowed, groupCounts, activityCount, expensesToApprove, upcomingRegistrations});
+    // What waits for the member in Att göra: their tasks in progress, and
+    // what they may confirm or approve. For the red count on its tab.
+    const todoBadge = await badgeCount(await todoActorFor(member));
+
+    return Object.assign(info, {memberships, status, familyMembers, familyInvites, formerFamilyMembers, invite, paying, liabilityDate, liabilityOutdated, swishAllowed, expensesAllowed, groupCounts, activityCount, expensesToApprove, upcomingRegistrations, todoBadge});
   },
 });

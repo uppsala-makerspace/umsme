@@ -63,6 +63,9 @@ const GroupEdit = lazyWithRetry(() => import('/imports/pages/groups/edit'));
 const GroupRules = lazyWithRetry(() => import('/imports/pages/groups/rules'));
 const Activities = lazyWithRetry(() => import('/imports/pages/activities'));
 const EventCalendar = lazyWithRetry(() => import('/imports/pages/activities/calendar'));
+const TodoOverview = lazyWithRetry(() => import('/imports/pages/todo/overview'));
+const TodoList = lazyWithRetry(() => import('/imports/pages/todo/list'));
+const TodoDetail = lazyWithRetry(() => import('/imports/pages/todo/detail'));
 const ActivityDetail = lazyWithRetry(() => import('/imports/pages/activities/detail'));
 const ActivityEdit = lazyWithRetry(() => import('/imports/pages/activities/edit'));
 const EventDetail = lazyWithRetry(() => import('/imports/pages/activities/event'));
@@ -97,6 +100,10 @@ export const App = () => {
             <Route path="/account" element={<Account />} />
             <Route path="/calendar" element={<EventCalendar />} />
             <Route path="/map" element={<Map />} />
+            <Route path="/todo" element={<TodoOverview />} />
+            <Route path="/todo/list/:view" element={<TodoList />} />
+            <Route path="/todo/task/:id" element={<TodoDetail kind="task" />} />
+            <Route path="/todo/routine/:id" element={<TodoDetail kind="routine" />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/certificates" element={<Certificates />} />
             <Route path="/certificates/:certificateId" element={<CertificateDetail />} />

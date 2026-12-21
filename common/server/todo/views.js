@@ -6,10 +6,10 @@ import { Workshops } from '/imports/common/collections/workshops';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Members } from '/imports/common/collections/members';
 import { Certificates } from '/imports/common/collections/certificates';
-import { resolveTask, LEVELS } from '/imports/common/lib/todoRules';
+import { resolveTask, LEVELS, VIEWS, ACTIVE_TASK_STATUSES } from '/imports/common/lib/todoRules';
 import { manages, managedGroupIds } from './access';
 import { actionsOnTask, getTask } from './tasks';
-import { actionsOnRoutine, getRoutine, routineLocked } from './routines';
+import { actionsOnRoutine, getRoutine, routineState } from './routines';
 import { logOf } from './log';
 import { todoImageUrl } from './images';
 
@@ -19,7 +19,6 @@ import { todoImageUrl } from './images';
  * with its log. Drafts are seen only by those who wrote them.
  */
 
-export const VIEWS = ['all', 'proposed', 'open', 'routines', 'mine', 'inProgress', 'toConfirm', 'done'];
 
 // How far back Klara reaches at first, and how many it shows at a time.
 export const DONE_DAYS = 30;
@@ -128,7 +127,9 @@ const selectorsOf = async (view, actor, { since } = {}) => {
     case 'inProgress':
       return { tasks: { status: 'inProgress', takenByMemberId: { $ne: me } }, routines: null };
     case 'toConfirm':
-      return { tasks: { status: 'toConfirm', ...inManaged }, routines: null };
+      // Those who confirm see their groups' tasks; anyone else every task
+      // waiting, as All shows them, to see what waits but not to confirm.
+      return { tasks: { status: 'toConfirm', ...(managed?.length === 0 ? {} : inManaged) }, routines: null };
     case 'done':
       return { tasks: { status: 'done', ...(since ? { doneAt: { $gte: since } } : {}) }, routines: null };
     default:
@@ -191,8 +192,8 @@ export const listView = async (view, actor, filters = {}) => {
 
 /**
  * The overview: how many each card's view holds, Klara counting the last
- * DONE_DAYS days, and the number on the tab: one's tasks in progress, and
- * what waits for one's confirmation or approval.
+ * DONE_DAYS days, what waits on one by card, and whether one manages any
+ * group.
  */
 export const overview = async (actor) => {
   const since = new Date(Date.now() - DONE_DAYS * DAY_MS);
@@ -200,22 +201,45 @@ export const overview = async (actor) => {
   for (const view of VIEWS) {
     counts[view] = (await itemsOf(view, actor, view === 'done' ? { since } : {})).length;
   }
-  return { counts, badge: await badgeCount(actor) };
+  const managed = await managedGroupIds(actor);
+  const waiting = await waitingOn(actor);
+  return {
+    counts,
+    // What waits on one, in red on its card as the tab has it in all.
+    waiting,
+    // Whether one may confirm anything, for marking Att bekräfta.
+    managesAny: managed === null || managed.length > 0,
+  };
 };
 
 /**
- * The number on the Att göra tab: one's own tasks in progress, tasks to be
- * confirmed and proposals to approve in the groups one manages, and for board
+ * What waits on one, by the card of the overview it is under: one's own
+ * tasks in progress (Mina), tasks to be confirmed (Att bekräfta) and
+ * proposals to approve (Föreslagna) in the groups one manages, and for board
  * and admin the proposals of no group, to assign.
  */
-export const badgeCount = async (actor) => {
+const waitingOn = async (actor) => {
   const managed = await managedGroupIds(actor);
   const inManaged = managed === null ? {} : { groupId: { $in: managed } };
-  const mine = await Tasks.find({ status: 'inProgress', takenByMemberId: actor.memberId }).countAsync();
-  const toConfirm = await Tasks.find({ status: 'toConfirm', ...inManaged }).countAsync();
-  const toApprove = (await Tasks.find({ status: 'proposed', ...inManaged }).countAsync())
-    + (await Routines.find({ status: 'proposed', ...inManaged }).countAsync());
-  return mine + toConfirm + toApprove;
+  return {
+    mine: await Tasks.find({ status: 'inProgress', takenByMemberId: actor.memberId }).countAsync(),
+    toConfirm: await Tasks.find({ status: 'toConfirm', ...inManaged }).countAsync(),
+    proposed: (await Tasks.find({ status: 'proposed', ...inManaged }).countAsync())
+      + (await Routines.find({ status: 'proposed', ...inManaged }).countAsync()),
+  };
+};
+
+/** The number on the Att göra tab: all that waits on one (waitingOn). */
+export const badgeCount = async (actor) => {
+  const { mine, toConfirm, proposed } = await waitingOn(actor);
+  return mine + toConfirm + proposed;
+};
+
+/** Where an item's space is on the map, to link to it there: its map id and floor. */
+const spaceMapOf = async (spaceId) => {
+  if (!spaceId) return null;
+  const space = await Spaces.findOneAsync(spaceId, { fields: { spaceId: 1, floor: 1 } });
+  return space?.spaceId ? { spaceId: space.spaceId, floor: space.floor || null } : null;
 };
 
 /** The log of an item, with names and photo URLs. */
@@ -274,26 +298,79 @@ export const taskView = async (taskId, actor) => {
     ...detailOf(resolved, lookup),
     own: task,
     routineName: routine?.name || null,
+    spaceMap: await spaceMapOf(resolved.spaceId),
     imageUrl: imageFromRoutine ? todoImageUrl('routine', routine) : todoImageUrl('task', task),
     manages: await manages(actor, resolved.groupId),
     log: await logView({ taskId }),
   };
 };
 
-/** One routine with everything its page shows, and who has it in progress. */
+// How many of a routine's tasks its page shows at first, and loads at a
+// time after (Visa äldre).
+export const ROUTINE_TASKS_FIRST = 3;
+export const ROUTINE_TASKS_PAGE = 10;
+const UNDER_WAY = ['open', ...ACTIVE_TASK_STATUSES];
+
+/**
+ * The tasks made from a routine, for its page, `limit` of them from `skip`: those under way first (posted, taken, waiting for
+ * confirmation), newest first, then those done or closed, the last ended
+ * first.
+ * Each with what it is at, who did that and when.
+ *
+ * @returns {Promise<{rows: {taskId: string, status: string, byName: string|null, at: Date|null}[], more: boolean}>}
+ */
+export const routineTasks = async (routineId, actor, skip = 0, limit = ROUTINE_TASKS_PAGE) => {
+  const routine = await getRoutine(routineId);
+  refuseDraft(routine, actor);
+  return tasksOfRoutine(routineId, skip, limit);
+};
+
+const tasksOfRoutine = async (routineId, skip, limit) => {
+  const fields = { status: 1, createdByMemberId: 1, takenByMemberId: 1, doneByMemberId: 1, createdAt: 1, takenAt: 1, doneAt: 1, statusChangedAt: 1 };
+  const going = await Tasks.find({ routineId, status: { $in: UNDER_WAY } }, { sort: { createdAt: -1, _id: -1 }, fields }).fetchAsync();
+  // One more than the page, to know whether there are more. The page runs
+  // through those under way, then on into the past ones.
+  const wanted = limit + 1;
+  const fromGoing = going.slice(skip, skip + wanted);
+  const pastWanted = wanted - fromGoing.length;
+  // Those ended, the last first by when they ended, as their cards say: a
+  // done one when it was done (which may be given as earlier), a closed one
+  // when it was closed; _id keeps the order whole across pages.
+  const past = pastWanted > 0
+    ? await Tasks.rawCollection().aggregate([
+      { $match: { routineId, status: { $in: ['done', 'closed'] } } },
+      { $addFields: { endedAt: { $cond: [{ $eq: ['$status', 'done'] }, { $ifNull: ['$doneAt', '$statusChangedAt'] }, '$statusChangedAt'] } } },
+      { $sort: { endedAt: -1, _id: -1 } },
+      { $skip: Math.max(0, skip - going.length) },
+      { $limit: pastWanted },
+      { $project: { ...fields, endedAt: 1 } },
+    ]).toArray()
+    : [];
+  const page = [...fromGoing, ...past];
+  const more = page.length > limit;
+  page.length = Math.min(page.length, limit);
+  const people = await namesOf(Members, page.flatMap((t) => [t.createdByMemberId, t.takenByMemberId, t.doneByMemberId]));
+  const rows = page.map((t) => {
+    const by = { open: t.createdByMemberId, inProgress: t.takenByMemberId, toConfirm: t.doneByMemberId, done: t.doneByMemberId }[t.status];
+    const at = { open: t.createdAt, inProgress: t.takenAt, toConfirm: t.doneAt }[t.status] || t.endedAt || t.statusChangedAt;
+    return { taskId: t._id, status: t.status, byName: people.get(by) || null, at: at || null };
+  });
+  return { rows, more };
+};
+
+/** One routine with everything its page shows, and the first of the tasks made from it. */
 export const routineView = async (routineId, actor) => {
   const routine = await getRoutine(routineId);
   refuseDraft(routine, actor);
   const lookup = await lookupFor([routine]);
-  const active = await Tasks.findOneAsync({ routineId, status: { $in: ['inProgress', 'toConfirm'] } }, { fields: { takenByMemberId: 1, doneByMemberId: 1 } });
-  const activeBy = active ? (await Members.findOneAsync(active.takenByMemberId || active.doneByMemberId, { fields: { name: 1 } }))?.name : null;
+  const state = await routineState(routine);
   return {
-    ...rowOf(routine, 'routine', lookup, await actionsOnRoutine(routine, actor)),
+    ...rowOf(routine, 'routine', lookup, await actionsOnRoutine(routine, actor, state)),
     ...detailOf(routine, lookup),
     own: routine,
-    locked: await routineLocked(routineId),
-    activeTaskId: active?._id || null,
-    activeByName: activeBy || null,
+    locked: state.locked,
+    spaceMap: await spaceMapOf(routine.spaceId),
+    tasks: await tasksOfRoutine(routineId, 0, ROUTINE_TASKS_FIRST),
     imageUrl: todoImageUrl('routine', routine),
     manages: await manages(actor, routine.groupId),
     log: await logView({ routineId }),

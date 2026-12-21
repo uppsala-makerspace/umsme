@@ -58,7 +58,10 @@ export const meets = (actor, item) => meetsRequirements(item, actor);
  */
 export const managedGroupIds = async (actor) => {
   if (actor.isAdminish) return null;
-  const mine = [...new Set([...actor.groupIds, ...actor.responsibleOf])];
-  const below = await Groups.find({ parentGroupId: { $in: [...actor.groupIds] }, type: 'responsibility' }, { fields: { _id: 1 } }).fetchAsync();
-  return [...new Set([...mine, ...below.map((g) => g._id)])];
+  if (!actor.managedIds) {
+    const mine = [...new Set([...actor.groupIds, ...actor.responsibleOf])];
+    const below = await Groups.find({ parentGroupId: { $in: [...actor.groupIds] }, type: 'responsibility' }, { fields: { _id: 1 } }).fetchAsync();
+    actor.managedIds = [...new Set([...mine, ...below.map((g) => g._id)])];
+  }
+  return actor.managedIds;
 };
