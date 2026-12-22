@@ -58,11 +58,13 @@ export const FilterButton = ({ open, onToggle, filtered, controls, label, active
 );
 
 /** The filter section under the search row: its dropdowns, and Clear filters while filtered. */
-export const FilterSection = ({ id, filtered, onClear, children }) => {
+export const FilterSection = ({ id, filtered, onClear, children, below = null }) => {
   const { t } = useTranslation();
   return (
     <div id={id} className="mb-4 rounded-lg border border-gray-200 bg-white p-3">
       <div className="flex flex-col sm:flex-row gap-3">{children}</div>
+      {/* Below the dropdowns, such as a checkbox. */}
+      {below && <div className="mt-3">{below}</div>}
       {filtered && (
         <div className="mt-3 text-right">
           <button
@@ -110,10 +112,10 @@ export const FilterDropdown = ({ id, label, summary, options, selected, onToggle
 
 /**
  * One filter of the section where only one may be chosen: its name above a
- * select, `all` (the value "") first, then the options, in parts with a
- * heading each when given as `parts` ([{ label, options }]).
+ * select, `all` (the value "") first unless null, then the options, in parts
+ * with a heading each when given as `parts` ([{ label, options }]).
  */
-export const FilterChoice = ({ id, label, all, value, onChange, options = [], parts = null }) => (
+export const FilterChoice = ({ id, label, all = null, value, onChange, options = [], parts = null }) => (
   <div className="flex-1 min-w-0">
     <label htmlFor={id} className="block text-xs font-semibold uppercase text-gray-500 mb-1">
       {label}
@@ -121,7 +123,7 @@ export const FilterChoice = ({ id, label, all, value, onChange, options = [], pa
     <div className="relative">
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
         className="appearance-none w-full p-2 pr-8 border border-gray-300 rounded-lg bg-white text-sm cursor-pointer">
-        <option value="">{all}</option>
+        {all !== null && <option value="">{all}</option>}
         {parts
           ? parts.filter((p) => p.options.length).map((p) => (
             <optgroup key={p.label} label={p.label}>

@@ -10,7 +10,8 @@ import { StatePill } from "./RegistrationBox";
  * One event in a list: when, what, where; cancelled ones struck through. In
  * a list by day (`timesOnly`) the day is the list's, and the row says the times
  * and, after them, the workshop when there is one; below the name the start of
- * the description, as much as fits on a line, instead of the place and group.
+ * the description, as much as fits on a line, instead of the place and group,
+ * and no arrow (the day's bubble stands to its right).
  */
 const EventRow = ({ event, timesOnly = false }) => {
   const { t, i18n } = useTranslation();
@@ -67,7 +68,8 @@ const EventRow = ({ event, timesOnly = false }) => {
               their own below, so that the name and times keep the row's width. */}
           {badges.length > 0 && <span className="flex flex-wrap items-center justify-end gap-2 mt-1">{badges}</span>}
         </div>
-        <span className="text-gray-400 text-xl ml-2">&rarr;</span>
+        {/* By day the bubble with the day stands to the right: no arrow pointing at it. */}
+        {!timesOnly && <span className="text-gray-400 text-xl ml-2">&rarr;</span>}
       </Link>
     </li>
   );

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import Button from "../../../components/Button";
+import GroupSelect from "../../../components/GroupSelect";
 import { localized } from "/imports/common/lib/groupRules";
 import SharedFields from "../components/SharedFields";
 import ImageCard from "../components/ImageCard";
@@ -11,8 +12,11 @@ import { Field, SelectField, DayField, ClockField, Row, Card } from "../componen
 
 /**
  * Add or change an event: of an activity (whose values show greyed where the
- * event has none) or free-standing in one of the member's groups; its day and
- * times, status, hosts among the group's active members, and the shared fields.
+ * event has none) or free-standing, its group chosen in three as an
+ * activity's (GroupSelect: my groups, the others, the association; among
+ * the others, or the association for one not board or admin, a warning and
+ * no Save); its day and times, status, hosts among the group's active
+ * members, and the shared fields.
  */
 const EventEditForm = ({
   isNew, values, onChange, choices, activity, hostChoices, saving, error, onSave, onCancel, onDelete, image,
@@ -20,8 +24,12 @@ const EventEditForm = ({
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const [confirming, setConfirming] = useState(false);
+  const [groupChoice, setGroupChoice] = useState(null);
   // A free-standing event belongs to a group one may create activities for.
-  const groups = choices.groups.filter((g) => g.edit || g._id === values.groupId);
+  const editable = new Set(choices.groups.filter((g) => g.edit).map((g) => g._id));
+  const groups = (choices.allGroups || choices.groups).map((g) => ({ _id: g._id, name: g.name, manages: editable.has(g._id) }));
+  const blocked = !values.activityId && (groupChoice === "other" || (groupChoice === "unspecified" && !choices.adminish)
+    || (groupChoice === "mine" && !values.groupId));
   // Free-standing only for one who may create activities in some group (or one already so).
   const mayBeFree = choices.adminish || choices.groups.some((g) => g.edit) || (!isNew && !values.activityId);
   const toggleHost = (id) => onChange("hostMemberIds", values.hostMemberIds.includes(id)
@@ -37,12 +45,19 @@ const EventEditForm = ({
           <SelectField id="event-activityId" label={t("eventFieldActivity")} value={values.activityId} onChange={(v) => onChange("activityId", v)}
             empty={mayBeFree ? t("eventFieldFree") : undefined}
           options={choices.activities.map((a) => ({ value: a._id, label: localized(a.name, lang) }))} />
-          {!values.activityId && (
-            <SelectField id="event-groupId" label={t("activityFieldGroup")} value={values.groupId} onChange={(v) => onChange("groupId", v)}
-              empty={choices.adminish ? t("activityFieldGroupNone") : undefined}
-              options={groups.map((g) => ({ value: g._id, label: localized(g.name, lang) }))} />
-          )}
         </Row>
+        {!values.activityId && (
+          <GroupSelect id="event-groupId" groups={groups} value={values.groupId} isNew={isNew}
+            onChange={(v) => onChange("groupId", v)} onChoice={setGroupChoice}
+            texts={{
+              label: t("activityFieldGroup"), mine: t("todoGroupKind_mine"), other: t("todoGroupKind_other"),
+              unspecified: t("activityAssociation"), choose: t("todoChooseGroup"), noOwn: t("activityGroupNoOwn"),
+            }}
+            notes={{
+              other: { text: t(isNew ? "eventGroupOtherNew" : "eventGroupOther"), warn: true },
+              unspecified: choices.adminish ? null : { text: t("eventGroupAssociation"), warn: true },
+            }} />
+        )}
         <Row>
           <DayField id="event-startDay" required label={t("eventFieldDay")} value={values.startDay} onChange={(v) => onChange("startDay", v)} />
           <ClockField id="event-startTime" required label={t("eventFieldStarts")} value={values.startTime} onChange={(v) => onChange("startTime", v)} />
@@ -75,7 +90,7 @@ const EventEditForm = ({
       <SharedFields event values={values} onChange={onChange} choices={choices} inherited={values.activityId ? activity : null} />
       <RegistrationFields event values={values} onChange={onChange} choices={choices} inherited={values.activityId ? activity : null} />
       <div className="flex gap-3 mt-2">
-        <Button type="submit" disabled={saving}>{saving ? t("saving") : t("save")}</Button>
+        <Button type="submit" disabled={saving || blocked}>{saving ? t("saving") : t("save")}</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
       </div>
       {!isNew && onDelete && (

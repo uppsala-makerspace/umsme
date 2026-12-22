@@ -76,7 +76,9 @@ test.describe('Registrations', () => {
     await expect(page.getByRole('button', { name: en.registrationLeaveQueue })).toBeVisible();
 
     await page.goto('/calendar');
-    await page.getByRole('combobox', { name: en.eventsWhen }).selectOption('mine');
+    await page.getByRole('button', { name: /^Filter events/ }).click();
+    await page.getByRole('checkbox', { name: en.eventsMine }).check();
+    await expect(page).toHaveURL(/\?mine=1$/);
     await expect(page.getByRole('link', { name: /E2E full/ })).toContainText(en.registrationState_queued);
   });
 

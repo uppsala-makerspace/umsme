@@ -10,7 +10,7 @@ import { eventValues, eventFields, parseClock, usualTimes } from "/imports/commo
 import EventEditForm from "./EventEditForm.jsx";
 import { useImage } from "../components/useImage";
 
-/** /events/new[?activity=…] and /events/:eventId/edit, for the group's members. */
+/** /events/new[?activity=…|?group=…] and /events/:eventId/edit, for the group's members. */
 export default () => {
   const { t } = useTranslation();
   const { eventId } = useParams();
@@ -55,9 +55,13 @@ export default () => {
           // One who may not make a free-standing event starts from an activity.
           const mayBeFree = loaded.adminish || loaded.groups.some((g) => g.edit);
           const activityId = params.get("activity") || (mayBeFree ? "" : loaded.activities[0]?._id || "");
+          // Free-standing from a group (`?group=`): that group, shown among the
+          // others with a warning when one may not; otherwise one's first own.
+          const asked = params.get("group");
+          const from = loaded.allGroups.some((g) => g._id === asked) ? asked : null;
           setValues({
             ...eventValues(null, { activityId }),
-            groupId: (activityId || loaded.adminish) ? "" : loaded.groups.find((g) => g.edit)?._id || "",
+            groupId: activityId ? "" : from || (loaded.adminish ? "" : loaded.groups.find((g) => g.edit)?._id || ""),
           });
         }
       } catch (err) {

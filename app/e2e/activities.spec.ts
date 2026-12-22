@@ -69,7 +69,7 @@ test.describe('Activities', () => {
     await expect(wheel.getByLabel(/planned event/)).toBeVisible();
     await page.getByRole('navigation').getByRole('link', { name: en.navCalendar }).click();
     await expect(page).toHaveURL(/\/calendar$/);
-    await expect(page.getByRole('combobox', { name: en.eventsWhen })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: en.searchEvents })).toBeVisible();
   });
 
   test('a cancelled event is marked', async ({ page }) => {
@@ -111,6 +111,21 @@ test.describe('Activities', () => {
     await page.getByRole('button', { name: en.save }).click();
     await expect(page.getByRole('heading', { name: 'E2E drejkväll' })).toBeVisible();
     await expect(page.getByRole('link', { name: CERAMICS, exact: true })).toBeVisible();
+  });
+
+  test('a free-standing event of another group warns, and saves only for one of one\'s own', async ({ page }) => {
+    await openAs(page, 'steering', '/events/new');
+    await expect(page.getByRole('radio', { name: en.todoGroupKind_mine })).toBeChecked();
+    await page.getByRole('radio', { name: en.todoGroupKind_other }).check();
+    await page.getByLabel(en.activityFieldGroup).selectOption({ label: 'Premises group' });
+    await expect(page.getByRole('alert')).toHaveText(en.eventGroupOtherNew);
+    await expect(page.getByRole('button', { name: en.save })).toBeDisabled();
+    await page.getByRole('radio', { name: en.activityAssociation }).check();
+    await expect(page.getByRole('alert')).toHaveText(en.eventGroupAssociation);
+    await page.getByRole('radio', { name: en.todoGroupKind_mine }).check();
+    await page.getByLabel(en.activityFieldGroup).selectOption({ label: CERAMICS });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: en.save })).toBeEnabled();
   });
 
   test('a member of the steering group changes the activity', async ({ page }) => {
@@ -265,13 +280,37 @@ test.describe('Activities', () => {
     await expect(page.getByRole('link', { name: /E2E historik/ })).toBeVisible();
   });
 
+  test('the calendar is searched, and filtered by area or group', async ({ page }) => {
+    await openAs(page, 'member', '/calendar');
+    const wheel = page.getByRole('link', { name: new RegExp(WHEEL) }).first();
+    const glazing = page.getByRole('link', { name: /E2E glazing evening/ });
+    // A search on the name, the activity's where the event has none.
+    await page.getByRole('searchbox', { name: en.searchEvents }).fill('wheel intro');
+    await expect(wheel).toBeVisible();
+    await expect(glazing).toHaveCount(0);
+    await page.getByRole('searchbox', { name: en.searchEvents }).fill('');
+    await page.getByRole('button', { name: /^Filter events/ }).click();
+    const place = page.getByLabel(en.filterPlace);
+    // The area: the ceramics introduction, not the lab evening of no group.
+    await place.selectOption({ label: 'Ceramics workshop' });
+    await expect(page).toHaveURL(/\?place=area/);
+    await expect(wheel).toBeVisible();
+    await expect(page.getByRole('link', { name: /E2E lab evening/ })).toHaveCount(0);
+    await place.selectOption({ label: 'Glazing group' });
+    await expect(glazing).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(WHEEL) })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Filter events/ })).toHaveAttribute('aria-label', en.eventsFilterActive);
+    await page.getByRole('button', { name: en.filterClear }).click();
+    await expect(page).toHaveURL(/\/calendar$/);
+  });
+
   test('lists past events, latest first, ten at a time', async ({ page }) => {
-    // Someone who may add events: the button is there for those to come only.
+    // Someone who may add events: a + beside the filter.
     await openAs(page, 'steering', '/calendar');
-    await expect(page.getByRole('link', { name: `+ ${en.eventNew}` })).toBeVisible();
-    await page.getByRole('combobox', { name: en.eventsWhen }).selectOption('past');
+    await expect(page.getByRole('link', { name: en.eventNew })).toBeVisible();
+    await page.getByRole('button', { name: /^Filter events/ }).click();
+    await page.getByLabel(en.eventsWhen).selectOption('past');
     await expect(page).toHaveURL(/\?when=past$/);
-    await expect(page.getByRole('link', { name: `+ ${en.eventNew}` })).toHaveCount(0);
     const rows = page.getByRole('main').getByRole('listitem');
     await expect(rows).toHaveCount(10);
     // Yesterday's closed attendance and paid course, then the weekly one a week

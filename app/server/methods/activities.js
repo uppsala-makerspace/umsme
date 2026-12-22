@@ -107,24 +107,62 @@ export const WORKSHOP_EVENTS_PAGE = 5;
  * tells whether there are others after them.
  */
 export const upcomingEventsAt = async (workshopId, memberId, { skip = 0, limit = WORKSHOP_EVENTS_PAGE } = {}) => {
-  const groupWorkshops = await loadGroupWorkshops();
-  const activityIds = (await Activities.find(await activitiesAtSelector(workshopId, groupWorkshops), { fields: { _id: 1 } }).fetchAsync())
-    .map((a) => a._id);
-  const none = { $in: [null, ""] };
-  const freeStanding = atWorkshopSelector(groupWorkshops, workshopId).$or[1];
   const events = await Events.find(
-    {
-      end: { $gte: new Date() },
-      $or: [
-        { workshopId },
-        { activityId: { $in: activityIds }, workshopId: none },
-        { activityId: none, ...freeStanding },
-      ],
-    },
+    { end: { $gte: new Date() }, ...(await eventsAtSelector(`area:${workshopId}`)) },
     { sort: { start: 1 }, skip: Math.max(0, skip), limit: limit + 1 },
   ).fetchAsync();
   return { events: await eventViews(events.slice(0, limit), memberId), more: events.length > limit };
 };
+
+/**
+ * A selector for the events at an area or group, as the lists' filter
+ * chooses it (`area:…`, `group:…` or `none`; see ListFilters/places.js):
+ * at an area its own, those of its activities that do not say otherwise,
+ * and the free-standing ones of a group whose it is that name none; of a
+ * group those that name it and those of its activities that name none; of
+ * none those of no group, theirs or their activity's.
+ */
+export const eventsAtSelector = async (place) => {
+  const [kind, id] = (place || "").split(":");
+  const none = { $in: [null, ""] };
+  const activityIds = async (selector) => (await Activities.find(selector, { fields: { _id: 1 } }).fetchAsync()).map((a) => a._id);
+  if (kind === "area") {
+    const groupWorkshops = await loadGroupWorkshops();
+    const freeStanding = atWorkshopSelector(groupWorkshops, id).$or[1];
+    return {
+      $or: [
+        { workshopId: id },
+        { activityId: { $in: await activityIds(await activitiesAtSelector(id, groupWorkshops)) }, workshopId: none },
+        { activityId: none, ...freeStanding },
+      ],
+    };
+  }
+  if (kind === "group") {
+    return { $or: [{ groupId: id }, { activityId: { $in: await activityIds({ groupId: id }) }, groupId: none }] };
+  }
+  if (kind === "none") {
+    return { groupId: none, $or: [{ activityId: none }, { activityId: { $in: await activityIds({ groupId: none }) } }] };
+  }
+  return {};
+};
+
+/** A selector for the events whose name, or their activity's where they have none, holds `search`. */
+const eventsNamedSelector = async (search) => {
+  const pattern = new RegExp(escapeRegex(search), "i");
+  const named = { $or: [{ "name.sv": pattern }, { "name.en": pattern }] };
+  const activityIds = (await Activities.find(named, { fields: { _id: 1 } }).fetchAsync()).map((a) => a._id);
+  return { $or: [...named.$or, { activityId: { $in: activityIds }, "name.sv": { $in: [null, ""] } }] };
+};
+
+/**
+ * What the lists' filter on area or group offers: the areas (with their
+ * steering group, for a new one there) and the groups with their type (the
+ * filter leaves out steering groups, each being its area).
+ */
+const filterPlaces = async () => ({
+  areas: await Workshops.find({ status: { $ne: "decommissioned" } }, { fields: { name: 1, groupId: 1 } }).fetchAsync(),
+  groups: await Groups.find({}, { fields: { name: 1, type: 1 } }).fetchAsync(),
+});
 
 const requireMember = async () => {
   const member = await findMemberForUser();
@@ -577,13 +615,7 @@ Meteor.methods({
     const used = [...new Set(activities.map((a) => a.categoryId).filter(Boolean))];
     const categories = (await Categories.find({ _id: { $in: used } }, { sort: { sortOrder: 1, "name.sv": 1 } }).fetchAsync())
       .map((c) => ({ _id: c._id, name: c.name }));
-    // What the filter on area or group offers: the areas and the
-    // groups with their type (the list leaves out steering groups, each
-    // being its area).
-    const places = {
-      areas: await Workshops.find({ status: { $ne: "decommissioned" } }, { fields: { name: 1, groupId: 1 } }).fetchAsync(),
-      groups: await Groups.find({}, { fields: { name: 1, type: 1 } }).fetchAsync(),
-    };
+    const places = await filterPlaces();
     return {
       activities: activities.map((a) => ({ ...activityView(a, lookup), plannedEvents: planned.get(a._id) || 0 })),
       categories,
@@ -596,28 +628,41 @@ Meteor.methods({
   "events.mayCreate": async () => (await myGroups(await caller())).some((g) => g.edit),
 
   /**
-   * A page of events (cancelled ones too, marked): those not yet over, soonest
-   * first, or those over, latest first. `more` tells whether there are others.
+   * A page of events (cancelled ones too, marked): those not yet over,
+   * soonest first, or those over, latest first. `more` tells whether there
+   * are others. Narrowed to one's registrations (`mine`: to come a seat or a
+   * place in the queue, past those one was signed up for), an area or group
+   * (`place`) and a name (`search`). The first page also says what the
+   * filter on area or group offers (`places`).
    */
-  "events.list": async (when, skip) => {
-    check(when, Match.OneOf("upcoming", "past", "mine"));
+  "events.list": async (when, skip, filters = {}) => {
+    check(when, Match.OneOf("upcoming", "past"));
     check(skip, Match.Integer);
+    check(filters, { mine: Match.Maybe(Boolean), place: Match.Maybe(String), search: Match.Maybe(String) });
     const member = await requireMember();
+    const upcoming = when === "upcoming";
     const now = new Date();
-    const upcoming = when !== "past";
-    let selector = upcoming ? { end: { $gte: now } } : { end: { $lt: now } };
-    // Mine: those to come I have a seat at or queue for.
-    if (when === "mine") {
-      const ids = (await EventRegistrations.find({ memberId: member._id, state: { $in: PENDING } }, { fields: { eventId: 1 } }).fetchAsync())
+    const parts = [upcoming ? { end: { $gte: now } } : { end: { $lt: now } }];
+    if (filters.mine) {
+      const states = upcoming ? PENDING : ["approved", "checkedIn", "attended", "missedCheckIn", "noShow"];
+      const ids = (await EventRegistrations.find({ memberId: member._id, state: { $in: states } }, { fields: { eventId: 1 } }).fetchAsync())
         .map((r) => r.eventId);
-      selector = { ...selector, _id: { $in: ids } };
+      parts.push({ _id: { $in: ids } });
     }
+    if (filters.place) parts.push(await eventsAtSelector(filters.place));
+    const search = (filters.search || "").trim();
+    if (search) parts.push(await eventsNamedSelector(search));
     const found = await Events.find(
-      selector,
+      { $and: parts },
       { sort: { start: upcoming ? 1 : -1 }, skip: Math.max(0, skip), limit: EVENTS_PAGE + 1 },
     ).fetchAsync();
-    return { events: await eventViews(found.slice(0, EVENTS_PAGE), member._id), more: found.length > EVENTS_PAGE };
+    return {
+      events: await eventViews(found.slice(0, EVENTS_PAGE), member._id),
+      more: found.length > EVENTS_PAGE,
+      ...(skip === 0 ? { places: await filterPlaces() } : {}),
+    };
   },
+
 
   /** One activity, its events from today on, and what the caller may do with it. */
   "activities.get": async (activityId) => {

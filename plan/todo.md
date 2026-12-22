@@ -130,6 +130,10 @@ plus stängt (behövs inte längre) och avslaget förslag.
   Aktivitetsformulärets ägande grupp väljs i samma tre delar (`components/GroupSelect.jsx`):
   Mina, Övriga och Föreningen. Bland övriga (och Föreningen för andra än styrelse och admin)
   varnar det att man inte får skapa för gruppen, och Spara är låst tills man valt en egen.
+  Fristående tillfällen väljer grupp på samma sätt, och `/events/new?group=…` fyller i gruppen.
+  Kalendern har sökfält, filterknapp och plus; filtren Område eller grupp, När (Kommande/
+  Tidigare) och kryssrutan Mina anmälningar. Servern filtrerar (`events.list`), så att Ladda fler
+  fortsätter där sidan slutade.
 - Sektionen Att göra på verkstadens, intresseområdets, kursens och gruppsidan: två kort
   bredvid varandra, Öppna och Rutiner, med antalet där; varje kort öppnar listan filtrerad
   (`place` från `sectionView`): verkstadens och styrgruppens på området, en aktivitets- eller
