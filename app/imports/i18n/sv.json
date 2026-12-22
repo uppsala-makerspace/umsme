@@ -1307,6 +1307,7 @@
   "todoGroupProposes_routine": "Rutinen blir ett förslag till gruppen. Du får invänta gruppens beslut innan den publiceras.",
   "todoGroupUnspecified_task": "Ärendet blir ett förslag som styrelsen ger en grupp. Du får invänta beslut innan det läggs ut.",
   "todoGroupUnspecified_routine": "Rutinen blir ett förslag som styrelsen ger en grupp. Du får invänta beslut innan den publiceras.",
+  "todoGroupDecidesWhere": "Gruppen bestämmer var",
   "todoWorkshopLabel": "Verkstad, intresseområde eller kurs",
   "todoSpaceLabel": "Plats",
   "todoSpaceQualifier": "(förtydliga om det behövs)",

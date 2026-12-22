@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { PlusIcon, XMarkIcon } from "@heroicons/react/20/solid";
@@ -83,6 +83,14 @@ const TodoEditForm = ({
     : fallback);
   const placeholder = (field) => inherited?.[field] || "";
   const set = (field) => (value) => onChange(field, value);
+  // Where it is done, left to the group unless one names the workshop or
+  // space: ticked, the two are hidden and empty. A task of a routine keeps
+  // the fields, an empty one being the routine's.
+  const [groupDecides, setGroupDecides] = useState(!fromRoutine && !values.workshopId && !values.spaceId);
+  const leaveToGroup = (checked) => {
+    setGroupDecides(checked);
+    if (checked) { onChange("workshopId", ""); onChange("spaceId", ""); }
+  };
   const options = (list) => list.map((x) => ({ value: x._id, label: localized(x.name, lang) || x.name }));
   let missingNote = null;
   if (missing.save.length) missingNote = t("todoMissingToSave", { fields: fieldsText(t, missing.save) });
@@ -133,11 +141,18 @@ const TodoEditForm = ({
             onChange={set("contactMemberId")} empty={empty("contactMemberId", (id) => contacts.find((c) => c._id === id)?.name || "")}
             options={contacts.map((c) => ({ value: c._id, label: c.name }))} />
         )}
-        <SelectField id="todo-workshop" label={t("todoWorkshopLabel")} value={values.workshopId} onChange={set("workshopId")}
-          empty={empty("workshopId", (id) => name(choices.workshops, id))} options={options(choices.workshops)} />
-        <SelectField id="todo-space" label={t("todoSpaceLabel")} note={t("todoSpaceQualifier")}
-          hint={t("todoSpaceHint")} value={values.spaceId} onChange={set("spaceId")}
-          empty={empty("spaceId", (id) => name(choices.spaces, id))} options={options(choices.spaces)} />
+        {!fromRoutine && (
+          <CheckField id="todo-groupDecidesWhere" label={t("todoGroupDecidesWhere")} checked={groupDecides} onChange={leaveToGroup} />
+        )}
+        {!groupDecides && (
+          <>
+            <SelectField id="todo-workshop" label={t("todoWorkshopLabel")} value={values.workshopId} onChange={set("workshopId")}
+              empty={empty("workshopId", (id) => name(choices.workshops, id))} options={options(choices.workshops)} />
+            <SelectField id="todo-space" label={t("todoSpaceLabel")} note={t("todoSpaceQualifier")}
+              hint={t("todoSpaceHint")} value={values.spaceId} onChange={set("spaceId")}
+              empty={empty("spaceId", (id) => name(choices.spaces, id))} options={options(choices.spaces)} />
+          </>
+        )}
       </Card>
 
       <Card title={t("todoCardHow")} kind={kind}>

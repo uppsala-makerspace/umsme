@@ -1308,6 +1308,7 @@
   "todoGroupProposes_routine": "The routine becomes a proposal to the group. You wait for the group's decision before it is published.",
   "todoGroupUnspecified_task": "The task becomes a proposal that the board gives to a group. You wait for a decision before it is posted.",
   "todoGroupUnspecified_routine": "The routine becomes a proposal that the board gives to a group. You wait for a decision before it is published.",
+  "todoGroupDecidesWhere": "The group decides where",
   "todoWorkshopLabel": "Workshop, area of interest or course",
   "todoSpaceLabel": "Place",
   "todoSpaceQualifier": "(clarify if needed)",

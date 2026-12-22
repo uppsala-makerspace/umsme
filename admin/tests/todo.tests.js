@@ -396,8 +396,16 @@ describe('todo: routines and tasks', function () {
       assert.strictEqual(routines.rows.length, 1);
       assert.strictEqual(routines.rows[0].workshopName.sv, `${prefix}Träverkstaden`);
       const atWorkshop = await sectionView({ workshopId }, as('olle'));
-      assert.strictEqual(atWorkshop.routines.length, 1);
-      assert.ok(atWorkshop.open.every((r) => r.workshopId === workshopId));
+      assert.ok(atWorkshop.routines.length >= 1);
+      assert.ok([...atWorkshop.open, ...atWorkshop.routines].every((r) => r.workshopId === workshopId));
+    });
+
+    it('show one without a workshop at the one its group belongs to', async function () {
+      const id = await createTask(complete({ name: `${prefix}Utan verkstad`, groupId: activityGroup, workshopId: null }), { mode: 'post' }, as('erik'));
+      const row = (await listView('open', as('olle'), { search: 'Utan verkstad' })).rows.find((r) => r._id === id);
+      assert.strictEqual(row.workshopId, workshopId);
+      assert.strictEqual(row.workshopName.sv, `${prefix}Träverkstaden`);
+      assert.ok((await sectionView({ workshopId }, as('olle'))).open.some((r) => r._id === id));
     });
 
     it('count what waits for one on the tab', async function () {

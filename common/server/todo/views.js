@@ -42,10 +42,42 @@ const routinesOf = async (tasks) => {
   return new Map((await Routines.find({ _id: { $in: ids } }).fetchAsync()).map((r) => [r._id, r]));
 };
 
-/** Names for the ids an item shows: group, workshop, space, people, certificate. */
-const lookupFor = async (items) => ({
+/**
+ * The workshop, area of interest or course each group belongs to, by the
+ * group's id: a steering group's own (1:1), an activity group's that of the
+ * steering group above it. Function groups belong to none.
+ */
+export const groupWorkshopsOf = async (groupIds) => {
+  const unique = [...new Set(groupIds.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const groups = await Groups.find({ _id: { $in: unique } }, { fields: { type: 1, parentGroupId: 1 } }).fetchAsync();
+  const steeringOf = new Map(groups.map((g) => [g._id, g.type === 'responsibility' ? g.parentGroupId : g.type === 'steering' ? g._id : null]));
+  const steeringIds = [...new Set([...steeringOf.values()].filter(Boolean))];
+  const workshops = steeringIds.length
+    ? await Workshops.find({ groupId: { $in: steeringIds }, status: { $ne: 'decommissioned' } }, { fields: { groupId: 1 } }).fetchAsync()
+    : [];
+  const workshopOf = new Map(workshops.map((w) => [w.groupId, w._id]));
+  return new Map([...steeringOf].map(([groupId, steering]) => [groupId, workshopOf.get(steering) || null]));
+};
+
+/**
+ * Where an item is shown: its own workshop, else the one its group belongs
+ * to (`lookup.groupWorkshops`), else none.
+ */
+export const workshopOf = (item, lookup) => item.workshopId || lookup.groupWorkshops.get(item.groupId) || null;
+
+/** Names for the ids an item shows: group, workshop (its own or its group's), space, people, certificate. */
+const lookupFor = async (items) => {
+  const groupWorkshops = await groupWorkshopsOf(items.map((i) => i.groupId));
+  return {
+    groupWorkshops,
+    ...(await namesFor(items, groupWorkshops)),
+  };
+};
+
+const namesFor = async (items, groupWorkshops) => ({
   groups: await namesOf(Groups, items.flatMap((i) => [i.groupId, i.requiredGroupId])),
-  workshops: await namesOf(Workshops, items.map((i) => i.workshopId)),
+  workshops: await namesOf(Workshops, items.map((i) => i.workshopId || groupWorkshops.get(i.groupId))),
   spaces: await namesOf(Spaces, items.map((i) => i.spaceId)),
   members: await namesOf(Members, items.flatMap((i) => [i.takenByMemberId, i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
   certificates: await namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
@@ -64,8 +96,9 @@ const rowOf = (item, kind, lookup, actions) => ({
   routineId: item.routineId || null,
   groupId: item.groupId || null,
   groupName: lookup.groups.get(item.groupId) || null,
-  workshopId: item.workshopId || null,
-  workshopName: lookup.workshops.get(item.workshopId) || null,
+  // Its own workshop, or the one its group belongs to.
+  workshopId: workshopOf(item, lookup),
+  workshopName: lookup.workshops.get(workshopOf(item, lookup)) || null,
   requiredCertificateName: lookup.certificates.get(item.requiredCertificateId) || null,
   requiredGroupName: lookup.groups.get(item.requiredGroupId) || null,
   takenByMemberId: item.takenByMemberId || null,
@@ -406,14 +439,18 @@ export const routineView = async (routineId, actor) => {
 /**
  * What a workshop's, area of interest's or group's page shows under Att göra:
  * its open tasks and its published routines. At a workshop: those shown
- * there; at a group: those it answers for.
+ * there (their own workshop, or the one their group belongs to); at a group:
+ * those it answers for.
  *
  * @param {{workshopId?: string, groupId?: string}} where
  */
 export const sectionView = async ({ workshopId, groupId }, actor) => {
-  const filter = (entries) => entries.filter(({ item }) => (workshopId ? item.workshopId === workshopId : item.groupId === groupId));
-  const open = filter(ordered(await itemsOf('open', actor)));
-  const routines = filter(ordered(await itemsOf('routines', actor)));
+  const openAll = ordered(await itemsOf('open', actor));
+  const routinesAll = ordered(await itemsOf('routines', actor));
+  const groupWorkshops = await groupWorkshopsOf([...openAll, ...routinesAll].map(({ item }) => item.groupId));
+  const filter = (entries) => entries.filter(({ item }) => (workshopId ? workshopOf(item, { groupWorkshops }) === workshopId : item.groupId === groupId));
+  const open = filter(openAll);
+  const routines = filter(routinesAll);
   const all = [...open, ...routines];
   const lookup = await lookupFor(all.map((e) => e.item));
   const rows = async (entries) => {
