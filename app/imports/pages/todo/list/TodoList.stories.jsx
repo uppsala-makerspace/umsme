@@ -16,13 +16,19 @@ export default {
   args: {
     counts: { all: 58, proposed: 3, open: 7, routines: 12, mine: 5, inProgress: 4, toConfirm: 1, done: 23 },
     waiting: { mine: 1, toConfirm: 1, proposed: 2 },
+    // What the filter on area or group offers: areas, then activity and function groups.
+    places: {
+      areas: [{ _id: "w1", name: { sv: "Träverkstaden" } }, { _id: "w2", name: { sv: "Keramik" } }, { _id: "w3", name: { sv: "Retrodatorer" } }],
+      groups: [{ _id: "g2", name: { sv: "Lokalgruppen" } }, { _id: "g5", name: { sv: "Laseransvariga" } }],
+    },
   },
 };
 
 export const All = { args: { view: "all", rows: [sawdust, sandpaper, trash, lens, shelf, waiting, proposal, doneToday] } };
-export const Open = { args: { view: "open", rows: [sawdust, sandpaper], notice: "Tömma spånsugen ligger nu under Mina." } };
-export const Routines = { args: { view: "routines", rows: [trash, lens] } };
+export const Open = { args: { view: "open", mayCreate: true, rows: [sawdust, sandpaper], notice: "Tömma spånsugen ligger nu under Mina." } };
+export const Routines = { args: { view: "routines", mayCreate: true, rows: [trash, lens] } };
 export const Mine = { args: { view: "mine", rows: [mineTaken, waiting, proposal, draft, doneToday] } };
+export const JustWritten = { args: { view: "mine", rows: [mineTaken, waiting, proposal, draft, doneToday], created: "task-t7", notice: "Sparat. Det nya är markerat i listan." } };
 export const Done = { args: { view: "done", rows: [doneToday, doneYesterday, doneEarlier], more: true } };
 export const Empty = { args: { view: "toConfirm", rows: [] } };
 export const Loading = { args: { view: "open", loading: true } };

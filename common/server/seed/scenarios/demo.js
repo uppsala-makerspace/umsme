@@ -468,7 +468,8 @@ export const buildDemo = async ({ random, people, now }) => {
   // for their certificate, and the premises group's; tasks in every step:
   // open, taken, to be confirmed (one returned once), proposed (one of no
   // group, for the board), drafts, closed, and a month of done ones.
-  const wood = { groupId: steeringGroups.wood, workshopId: workshops.wood, spaceId: spaces.wood };
+  // Shown at the wood workshop through their groups, which belong to it.
+  const wood = { groupId: steeringGroups.wood, spaceId: spaces.wood };
   const leader = personas.groupLeader._id;
   const maja = personas.member._id;
   const routine = async (fields) => ({ ...fields, _id: await makeRoutine(fields) });
@@ -491,7 +492,7 @@ export const buildDemo = async ({ random, people, now }) => {
     createdByMemberId: leader, createdAt: days(-90),
   });
   const lens = await routine({
-    groupId: laserGroup, workshopId: workshops.wood, spaceId: spaces.wood, name: 'Rengöra laserns lins och speglar',
+    groupId: laserGroup, spaceId: spaces.wood, name: 'Rengöra laserns lins och speglar',
     estimate: '30m', level: 'experienced', requiredCertificateId: laser, resultPhoto: 'required',
     instruction: 'Rengör linsen och de tre speglarna med linsduk och isopropanol enligt manualen i pärmen.',
     doneMeans: 'Inga fläckar på linsen, och ett foto av linsen i loggen.',

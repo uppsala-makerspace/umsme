@@ -6,50 +6,16 @@ import { useTranslation } from "react-i18next";
 import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
 import { viewPath } from "../components/format";
-
-/**
- * A card of the overview: how many, what, and a word on it. `wide` spans
- * both columns. `waiting`, how many of them wait on the reader, is in red
- * in its corner, as the tab's number counts them.
- */
-const ViewCard = ({ view, count, title, hint, wide, dark, marked, waiting }) => (
-  <Link
-    to={viewPath(view)}
-    className={`relative no-underline rounded-xl p-3 flex ${wide ? "col-span-2 flex-row items-center gap-4" : "flex-col gap-0.5"} ${
-      dark ? "bg-gray-800 text-white" : "bg-white text-gray-900"
-    } border ${marked ? "border-2 border-brand-green" : dark ? "border-gray-800" : "border-gray-200"}`}
-  >
-    {waiting > 0 && (
-      <span className="absolute top-2 right-2 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center">
-        {waiting}
-      </span>
-    )}
-    <span className={`text-4xl font-bold leading-tight ${dark ? "text-brand-green" : "text-brand-green-dark"}`}>{count}</span>
-    <span className="flex flex-col">
-      <span className="font-semibold">{title}</span>
-      <span className={`text-sm ${dark ? "text-gray-300" : "text-gray-500"}`}>{hint}</span>
-    </span>
-  </Link>
-);
-
-ViewCard.propTypes = {
-  view: PropTypes.string.isRequired,
-  count: PropTypes.number.isRequired,
-  title: PropTypes.string.isRequired,
-  hint: PropTypes.string.isRequired,
-  wide: PropTypes.bool,
-  dark: PropTypes.bool,
-  marked: PropTypes.bool,
-  waiting: PropTypes.number,
-};
+import ViewCard from "../components/ViewCard";
 
 /**
  * The start of Att göra: where the tasks are, as cards that each open the
  * one list with its filter set, the number on each how many it holds. All
- * and the proposals span both columns at the top, so that no proposal goes
- * unseen; Mina and Att bekräfta, which ask something of the reader, are
- * marked when not empty, Att bekräfta only for those who may confirm: the
- * others see there every task waiting, without being asked anything.
+ * spans both columns at the top, Klara at the bottom. The proposals and
+ * Att bekräfta, what waits on a group to say yes, side by side; Mina, and
+ * those two for those who manage a group, are marked when not empty, as
+ * they ask something of the reader: the others see there all that waits,
+ * without being asked anything.
  */
 const Overview = ({ loading, error, counts, waiting, managesAny, active }) => {
   const { t } = useTranslation();
@@ -70,15 +36,16 @@ const Overview = ({ loading, error, counts, waiting, managesAny, active }) => {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 mt-1">
-        <ViewCard view="all" count={c("all")} title={t("todoView_all")} hint={t("todoViewHint_all")} wide dark />
-        <ViewCard view="proposed" count={c("proposed")} title={t("todoView_proposed")} hint={t("todoViewHint_proposed")} wide waiting={w("proposed")} />
-        <ViewCard view="open" count={c("open")} title={t("todoView_open")} hint={t("todoViewHint_open")} />
-        <ViewCard view="routines" count={c("routines")} title={t("todoView_routines")} hint={t("todoViewHint_routines")} />
-        <ViewCard view="mine" count={c("mine")} title={t("todoView_mine")} hint={t("todoViewHint_mine")} marked={c("mine") > 0} waiting={w("mine")} />
-        <ViewCard view="inProgress" count={c("inProgress")} title={t("todoView_inProgress")} hint={t("todoViewHint_inProgress")} />
-        <ViewCard view="toConfirm" count={c("toConfirm")} title={t("todoView_toConfirm")}
+        <ViewCard to={viewPath("all")} count={c("all")} title={t("todoView_all")} hint={t("todoViewHint_all")} wide dark />
+        <ViewCard to={viewPath("open")} count={c("open")} title={t("todoView_open")} hint={t("todoViewHint_open")} />
+        <ViewCard to={viewPath("routines")} count={c("routines")} title={t("todoView_routines")} hint={t("todoViewHint_routines")} />
+        <ViewCard to={viewPath("mine")} count={c("mine")} title={t("todoView_mine")} hint={t("todoViewHint_mine")} marked={c("mine") > 0} waiting={w("mine")} />
+        <ViewCard to={viewPath("inProgress")} count={c("inProgress")} title={t("todoView_inProgress")} hint={t("todoViewHint_inProgress")} />
+        <ViewCard to={viewPath("proposed")} count={c("proposed")} title={t("todoView_proposed")} hint={t("todoViewHint_proposed")}
+          marked={managesAny && c("proposed") > 0} waiting={w("proposed")} />
+        <ViewCard to={viewPath("toConfirm")} count={c("toConfirm")} title={t("todoView_toConfirm")}
           hint={t(managesAny ? "todoViewHint_toConfirm" : "todoViewHint_toConfirmAll")} marked={managesAny && c("toConfirm") > 0} waiting={w("toConfirm")} />
-        <ViewCard view="done" count={c("done")} title={t("todoView_done")} hint={t("todoViewHint_done")} />
+        <ViewCard to={viewPath("done")} count={c("done")} title={t("todoView_done")} hint={t("todoViewHint_done")} wide />
       </div>
     </MainContent>
   );

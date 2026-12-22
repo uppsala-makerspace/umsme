@@ -25,8 +25,9 @@ export const CONFIRMATIONS = ["none", "after"];
 // Whether a photo of the result is asked for when it is done.
 export const RESULT_PHOTOS = ["none", "optional", "required"];
 
-// The views of the one list, each a card of the overview (common/server/todo/views.js).
-export const VIEWS = ["all", "proposed", "open", "routines", "mine", "inProgress", "toConfirm", "done"];
+// The views of the one list, each a card of the overview (common/server/todo/views.js),
+// in the overview's order, which the list's switcher follows.
+export const VIEWS = ["all", "open", "routines", "mine", "inProgress", "proposed", "toConfirm", "done"];
 
 export const ROUTINE_STATUSES = ["draft", "proposed", "published", "archived"];
 export const TASK_STATUSES = ["draft", "proposed", "open", "inProgress", "toConfirm", "done", "closed"];
@@ -52,7 +53,6 @@ export const SHARED_FIELDS = [
   "imageFileId",
   "imageMimeType",
   "checklist",
-  "workshopId",
   "spaceId",
   "estimate",
   "level",
@@ -183,14 +183,29 @@ export const completedStatus = (task) => (doneAtOnce(task) ? "done" : "toConfirm
 export const approvedStatus = (task) => (task?.selfAssign ? "inProgress" : "open");
 
 /**
+ * Board and admin in the admin app, where they look after Att göra as a
+ * whole: they may also change a routine or task whatever its step (to put a
+ * mistake right in one that is done or archived), and publish a draft someone
+ * else wrote, once it is complete. Removing is decided by removeTask and
+ * removeRoutine.
+ */
+const withFullAccess = (item, actions) => {
+  const out = [...actions];
+  if (!out.includes("edit")) out.push("edit");
+  if (item?.status === "draft" && !out.includes("publish") && !publishMissing(item).length) out.push("publish");
+  return out;
+};
+
+/**
  * The actions someone may take on a task (resolved) now.
  *
  * @param {object} task
- * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean}} who
- *   `manages` from managesGroup for the task's group, `meets` from meetsRequirements.
+ * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean, full?: boolean}} who
+ *   `manages` from managesGroup for the task's group, `meets` from meetsRequirements,
+ *   `full` for board and admin in the admin app (withFullAccess).
  * @returns {string[]}
  */
-export const taskActions = (task, { memberId, isAdminish, active, manages, meets }) => {
+export const taskActions = (task, { memberId, isAdminish, active, manages, meets, full = false }) => {
   const actions = [];
   const isCreator = !!memberId && task?.createdByMemberId === memberId;
   const isTaker = !!memberId && task?.takenByMemberId === memberId;
@@ -228,7 +243,7 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
       break;
   }
   if (task?.status !== "draft" && (manages || isCreator || isTaker || isDoer)) actions.push("comment");
-  return actions;
+  return full ? withFullAccess(task, actions) : actions;
 };
 
 /**
@@ -236,12 +251,12 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
  *
  * @param {object} routine
  * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
- *          locked: boolean, posted: boolean}} who
+ *          locked: boolean, posted: boolean, full?: boolean}} who
  *   `locked` when one of its tasks is still being worked on (ACTIVE_TASK_STATUSES),
  *   `posted` when one is open for anyone to take.
  * @returns {string[]}
  */
-export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, locked, posted }) => {
+export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, locked, posted, full = false }) => {
   const actions = [];
   const isCreator = !!memberId && routine?.createdByMemberId === memberId;
   const canDo = (active || isAdminish) && meets;
@@ -274,7 +289,7 @@ export const routineActions = (routine, { memberId, isAdminish, active, manages,
       break;
   }
   if (routine?.status !== "draft" && (manages || isCreator)) actions.push("comment");
-  return actions;
+  return full ? withFullAccess(routine, actions) : actions;
 };
 
 const UNDER_THE_GROUP = ["proposed", "open", "inProgress", "published"];

@@ -92,6 +92,37 @@ Settings live per-app because Meteor settings are per-app:
 Dev tip: set `"webhookUrl": "console:dev"` on a channel to log the
 formatted payload to stdout instead of POSTing to Slack.
 
+## Att göra (routines and tasks)
+
+Members' chores and one-off jobs (`plan/todo.md` has the decisions). A
+*routine* is something that needs doing again and again; a *task* is one time
+something is done, of a routine or on its own. A task of a routine inherits
+every field it leaves empty (`resolveTask`), as an event does its activity.
+Where one is shown follows its group: the workshop, area of interest or
+course the group belongs to (`groupWorkshopIds`, as for activities), none
+for a function group; there is no workshop field of its own.
+
+- Rules, pure and shared: `common/lib/todoRules.js` (steps, who may do what in
+  `taskActions`/`routineActions`, what must be filled in to save and to
+  publish, `whyNot`); form values in `common/lib/todoValues.js`.
+- Server: `common/server/todo/`. Every function takes an *actor* from
+  `actorFor` (`access.js`): the member, `isAdminish`, `active`, their groups
+  and certificates. Every transition is a line in `TaskLog`. Those who
+  manage a group (its active members and responsible, for an activity group
+  also the steering group above it, and board/admin) publish, approve,
+  confirm and close its routines and tasks.
+- The app: methods `todo.*` in `app/server/methods/todo.js`, pages in
+  `app/imports/pages/todo/`, and the section on workshop, area-of-interest
+  and group pages (`pages/todo/section`).
+- Admin: `admin/server/methods/todo.js` and `admin/imports/ui/todo/`
+  (Routines and Tasks under Operation). There the actor has `full`: board and
+  admin may change a routine or task in any step and publish someone else's
+  draft (`withFullAccess`). Admin offers the group's handlings only (publish,
+  approve, confirm, return, close, archive…); taking and doing are the app's.
+  The bare `admin` login has no member: it may act but not write a new one.
+- Images through `imageStore` with signed URLs (`/api/todo/...`,
+  `common/server/todo/images.js`).
+
 ## Developing against a copy of production
 
 Local databases are often copies of production, full of real members, their

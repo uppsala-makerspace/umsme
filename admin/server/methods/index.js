@@ -16,6 +16,7 @@ import './groups';
 import './workshops';
 import './courses';
 import './activities';
+import './todo';
 import './categories';
 import './spaces';
 import './storeItems';

@@ -34,6 +34,8 @@ const GroupDetail = ({
   onLookupMember,
   onAddMember,
   onRemoveMember,
+  // Its section Att göra (pages/todo/section), under its activities.
+  todo = null,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
@@ -560,6 +562,8 @@ const GroupDetail = ({
 
       <ActivityLinks activities={activities} always addTo={canCreateActivity ? group._id : undefined} />
 
+      {todo}
+
       {/* The group's expense accounts (members only) — each links to an
           overview of everything booked on that account. */}
       {expenseAccounts.length > 0 && (
@@ -587,6 +591,7 @@ const GroupDetail = ({
 };
 
 GroupDetail.propTypes = {
+  todo: PropTypes.node,
   loading: PropTypes.bool,
   error: PropTypes.string,
   actionError: PropTypes.string,

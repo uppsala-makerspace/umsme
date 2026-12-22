@@ -68,7 +68,8 @@ const GroupRow = ({ group, highlighted }) => {
 // shown; `onLoadMore` fetches them, `loadingMore` while it does.
 // `tab` is the calendar's or the activities' tab, changed with `onTab`.
 // `semesters`, for a course: its semesters (CourseSemesters), above the calendar.
-const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, loadingMore, onLoadMore, tab, onTab, semesters = null }) => {
+// `todo`: its section Att göra (pages/todo/section), under the calendar.
+const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, loadingMore, onLoadMore, tab, onTab, semesters = null, todo = null }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
 
@@ -176,6 +177,8 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
       <WorkshopCalendar events={upcomingEvents} activities={activities} tab={tab} onTab={onTab}
         hasMore={upcomingEventsMore} loadingMore={loadingMore} onLoadMore={onLoadMore} />
 
+      {todo}
+
       {certificates.length > 0 && (
         <section className="mb-6">
           <h3 className="text-lg mb-2 text-gray-700 border-b border-gray-200 pb-2">
@@ -249,6 +252,7 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
 };
 
 WorkshopDetail.propTypes = {
+  todo: PropTypes.node,
   loading: PropTypes.bool,
   error: PropTypes.string,
   data: PropTypes.object,

@@ -178,6 +178,22 @@ describe('todo rules', function () {
     });
   });
 
+  describe('full access in admin', function () {
+    it('lets board and admin there change a task in any step and publish another’s complete draft', function () {
+      const full = who({ memberId: 'board', isAdminish: true, manages: true, full: true });
+      const draft = { ...base, status: 'draft', createdByMemberId: 'other' };
+      assert.deepStrictEqual(taskActions(draft, full), ['edit', 'publish']);
+      assert.deepStrictEqual(taskActions({ ...draft, checklist: [] }, full), ['edit'], 'incomplete: not published');
+      assert.ok(taskActions({ ...base, status: 'done' }, full).includes('edit'));
+      assert.ok(!taskActions({ ...base, status: 'done' }, who({ isAdminish: true, manages: true })).includes('edit'), 'not in the app');
+    });
+    it('lets them change an archived routine', function () {
+      const archived = { ...base, status: 'archived', createdByMemberId: 'other' };
+      const full = { ...who({ memberId: 'board', isAdminish: true, manages: true, full: true }), locked: false, posted: false };
+      assert.deepStrictEqual(routineActions(archived, full), ['restore', 'comment', 'edit']);
+    });
+  });
+
   describe('what one may do with a routine', function () {
     const routine = { ...base, status: 'published', createdByMemberId: 'other' };
     it('lets anyone who may take and do it, unless one of its tasks is in progress', function () {

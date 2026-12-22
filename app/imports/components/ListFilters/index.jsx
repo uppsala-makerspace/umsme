@@ -7,7 +7,8 @@ import CheckboxDropdown from "../CheckboxDropdown";
  * The pieces of a list's search row and filter section, shared by the groups
  * and the activities: the button switching between the detailed and the
  * compact list, the filter button that opens the section below the row, the
- * section with its dropdowns of checkboxes, and a button clearing the filter.
+ * section with its dropdowns of checkboxes (or one choice, FilterChoice), and
+ * a button clearing the filter.
  */
 
 const iconButton = "flex-shrink-0 rounded border cursor-pointer hover:bg-gray-50";
@@ -104,6 +105,33 @@ export const FilterDropdown = ({ id, label, summary, options, selected, onToggle
         </button>
       )}
     />
+  </div>
+);
+
+/**
+ * One filter of the section where only one may be chosen: its name above a
+ * select, `all` (the value "") first, then the options, in parts with a
+ * heading each when given as `parts` ([{ label, options }]).
+ */
+export const FilterChoice = ({ id, label, all, value, onChange, options = [], parts = null }) => (
+  <div className="flex-1 min-w-0">
+    <label htmlFor={id} className="block text-xs font-semibold uppercase text-gray-500 mb-1">
+      {label}
+    </label>
+    <div className="relative">
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
+        className="appearance-none w-full p-2 pr-8 border border-gray-300 rounded-lg bg-white text-sm cursor-pointer">
+        <option value="">{all}</option>
+        {parts
+          ? parts.filter((p) => p.options.length).map((p) => (
+            <optgroup key={p.label} label={p.label}>
+              {p.options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            </optgroup>
+          ))
+          : options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+      </select>
+      <ChevronDownIcon className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" aria-hidden="true" />
+    </div>
   </div>
 );
 

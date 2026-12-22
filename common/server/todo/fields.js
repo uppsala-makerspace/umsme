@@ -1,6 +1,5 @@
 import { Meteor } from 'meteor/meteor';
 import { Groups } from '/imports/common/collections/groups';
-import { Workshops } from '/imports/common/collections/workshops';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Certificates } from '/imports/common/collections/certificates';
 import { Members } from '/imports/common/collections/members';
@@ -41,25 +40,19 @@ const checklistOf = (value) => {
   return steps;
 };
 
-/** The group that answers for something shown at a workshop: its steering group. */
-const groupOfWorkshop = async (workshopId) =>
-  (workshopId ? (await Workshops.findOneAsync(workshopId, { fields: { groupId: 1 } }))?.groupId : null) || null;
-
 /**
- * The fields as $set and $unset. `groupId` is given, or the steering group of
- * the workshop it is shown at; on a task of a routine it is never set here.
+ * The fields as $set and $unset. On a task of a routine `groupId` is never
+ * set here. Where it is shown is not a field: it follows the group.
  *
  * @param {object} fields
  * @param {{inherit: boolean}} opts
  */
 export const todoChanges = async (fields, { inherit }) => {
-  const workshopId = await exists(Workshops, text(fields.workshopId), 'workshop');
   const changes = { $set: {}, $unset: {} };
   setOrUnset(changes, {
     name: limited(fields.name, 120, 'The name'),
     instruction: limited(fields.instruction, 5000, 'The instruction'),
     checklist: checklistOf(fields.checklist),
-    workshopId,
     spaceId: await exists(Spaces, text(fields.spaceId), 'space'),
     estimate: oneOf(fields.estimate, ESTIMATES, 'estimate'),
     level: oneOf(fields.level, LEVELS, 'level'),
@@ -71,8 +64,7 @@ export const todoChanges = async (fields, { inherit }) => {
     resultPhoto: oneOf(fields.resultPhoto, RESULT_PHOTOS, 'result photo', inherit ? null : 'none'),
   });
   if (!inherit) {
-    const groupId = (await exists(Groups, text(fields.groupId), 'group')) || (await groupOfWorkshop(workshopId));
-    setOrUnset(changes, { groupId });
+    setOrUnset(changes, { groupId: await exists(Groups, text(fields.groupId), 'group') });
   }
   return changes;
 };

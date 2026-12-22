@@ -47,6 +47,7 @@ export const actionsOnTask = async (resolved, actor) =>
     active: actor.active,
     manages: await manages(actor, resolved.groupId),
     meets: meets(actor, resolved),
+    full: actor.full,
   });
 
 const requireAction = async (resolved, actor, action) => {
@@ -109,6 +110,8 @@ const report = async (resolved, payload, baseName) => {
 export const createTask = async (fields, { mode }, actor) => {
   if (!['draft', 'propose', 'post', 'self'].includes(mode)) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
   if (!actor.active) refuse('Only active members may write tasks');
+  // Who wrote it is a member; the bare admin login has none.
+  if (!actor.memberId) refuse('An account without a member can not write tasks');
   const { $set } = await todoChanges(fields, { inherit: false });
   const missing = saveMissing($set);
   if (missing.length) throw missingError(missing, 'A task needs');

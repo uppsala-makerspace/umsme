@@ -10,3 +10,4 @@ export {
   listView, overview, badgeCount, routineTasks, taskView, routineView, sectionView,
 } from './views';
 export { makeTodoImageHandler, todoImageUrl } from './images';
+export { adminList, adminDetail } from './admin';

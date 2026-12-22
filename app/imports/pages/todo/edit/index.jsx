@@ -7,8 +7,8 @@ import MainContent from "/imports/components/MainContent";
 import Loader from "/imports/components/Loader";
 import { useSignedIn } from "../../activities/components/useSignedIn";
 import { useImage } from "../../activities/components/useImage";
-import { errorText, itemPath } from "../components/format";
-import { todoValues, todoFields } from "../components/todoValues";
+import { errorText, itemPath, viewPath } from "../components/format";
+import { todoValues, todoFields } from "/imports/common/lib/todoValues";
 import TodoEditForm from "./TodoEditForm.jsx";
 
 const KINDS = ["task", "routine"];
@@ -16,10 +16,15 @@ const method = (kind, what) => `todo.${what}${kind === "task" ? "Task" : "Routin
 const asImage = (image) => (image ? { imageBase64: image.base64, mimeType: image.mimeType } : null);
 // The image as useImage shows it: the task's own, or its routine's.
 const shownOf = (loaded) => ({ url: loaded.imageUrl, own: !!loaded.own.imageFileId });
+// Where a new one is seen once written: one's own drafts, proposals and
+// tasks one does oneself are under Mina; a task posted for anyone under
+// Öppna, a routine published under Rutiner.
+const VIEW_AFTER = { draft: "mine", propose: "mine", self: "mine", post: "open", publish: "routines" };
 
 /**
- * /todo/new/:kind[?group=…&workshop=…] and /todo/:kind/:id/edit: write a new
- * routine or task, or change one, for those who may.
+ * /todo/new/:kind[?group=…|?workshop=…] and /todo/:kind/:id/edit: write a new
+ * routine or task, or change one, for those who may. From a workshop's page
+ * (`workshop`) its steering group is filled in.
  */
 export default () => {
   const { kind, id } = useParams();
@@ -59,12 +64,15 @@ export default () => {
           navigate(itemPath({ kind, _id: id }), { replace: true });
           return;
         }
-        setChoices(await Meteor.callAsync("todo.choices"));
+        const found = await Meteor.callAsync("todo.choices");
+        setChoices(found);
         if (loaded) {
           image.setShown(shownOf(loaded));
           setValues(todoValues(loaded.own));
         } else {
-          setValues(todoValues(null, { groupId: params.get("group") || "", workshopId: params.get("workshop") || "" }));
+          // From an area's page its group, the area following the group.
+          const ofWorkshop = found.workshops.find((w) => w._id === params.get("workshop"))?.groupId;
+          setValues(todoValues(null, { groupId: params.get("group") || ofWorkshop || "" }));
         }
       } catch (err) {
         setError(errorText(t, err));
@@ -97,7 +105,7 @@ export default () => {
       } else {
         const fields = { ...todoFields(values), image: asImage(image.pending) || undefined };
         const created = await Meteor.callAsync(method(kind, "create"), fields, mode);
-        navigate(itemPath({ kind, _id: created }), { replace: true });
+        navigate(viewPath(VIEW_AFTER[mode] || "mine"), { replace: true, state: { created: `${kind}-${created}` } });
       }
     } catch (err) {
       setError(errorText(t, err));

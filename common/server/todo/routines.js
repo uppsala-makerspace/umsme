@@ -66,6 +66,7 @@ export const actionsOnRoutine = async (routine, actor, state) => {
     meets: meets(actor, routine),
     locked,
     posted: !!posted,
+    full: actor.full,
   });
 };
 
@@ -109,6 +110,8 @@ const move = async (routine, to, $set = {}, $unset = {}) => {
 export const createRoutine = async (fields, { mode }, actor) => {
   if (!['draft', 'propose', 'publish'].includes(mode)) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
   if (!actor.active) refuse('Only active members may write routines');
+  // Who wrote it is a member; the bare admin login has none.
+  if (!actor.memberId) refuse('An account without a member can not write routines');
   const { $set } = await todoChanges(fields, { inherit: false });
   const missing = saveMissing($set);
   if (missing.length) throw missingError(missing, 'A routine needs');

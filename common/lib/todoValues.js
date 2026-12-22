@@ -1,4 +1,4 @@
-import { resolveTask, saveMissing, publishMissing } from "/imports/common/lib/todoRules";
+import { resolveTask, saveMissing, publishMissing } from "./todoRules";
 
 /**
  * The form's values of a routine or a task, and the fields sent from them.
@@ -6,7 +6,7 @@ import { resolveTask, saveMissing, publishMissing } from "/imports/common/lib/to
  * on a task of a routine '' is the routine's value.
  */
 const TEXTS = [
-  "name", "instruction", "doneMeans", "groupId", "workshopId", "spaceId", "estimate", "level",
+  "name", "instruction", "doneMeans", "groupId", "spaceId", "estimate", "level",
   "contactMemberId", "requiredCertificateId", "requiredGroupId", "confirmation", "resultPhoto",
 ];
 

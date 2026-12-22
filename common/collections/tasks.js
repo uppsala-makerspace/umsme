@@ -14,7 +14,6 @@ if (Meteor.isServer) {
       await Tasks.rawCollection().createIndex({ routineId: 1, status: 1 });
       await Tasks.rawCollection().createIndex({ takenByMemberId: 1 });
       await Tasks.rawCollection().createIndex({ createdByMemberId: 1 });
-      await Tasks.rawCollection().createIndex({ workshopId: 1 });
       await Tasks.rawCollection().createIndex({ status: 1, doneAt: -1 });
     } catch (e) {
       console.error('Tasks index creation failed', e);

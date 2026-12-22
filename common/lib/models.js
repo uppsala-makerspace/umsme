@@ -101,8 +101,8 @@ const todoFields = () => ({
   imageMimeType: { label: "Image type", type: String, optional: true },
   checklist: { label: "Checklist", type: Array, optional: true },
   "checklist.$": { type: String, max: 300 },
-  // Where it is shown: a workshop or an area of interest.
-  workshopId: { label: "Shown at workshop", type: String, max: 50, optional: true },
+  // Where it is shown follows its group (the workshop, area of interest or
+  // course the group belongs to); a space only makes the place precise.
   spaceId: { label: "Space", type: String, max: 50, optional: true },
   estimate: { label: "Estimated time", type: String, allowedValues: ["5m", "15m", "30m", "1h", "2h", "halfDay", "day", "days"], optional: true },
   level: { label: "Level", type: String, allowedValues: ["anyone", "experienced", "own"], optional: true },

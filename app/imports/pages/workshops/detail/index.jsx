@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback, useContext } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import Layout from "/imports/components/Layout/Layout";
 import { AppDataContext } from "/imports/context/AppDataContext";
+import TodoSection from "../../todo/section";
 import WorkshopDetail from "./WorkshopDetail.jsx";
 import CourseSemesters from "./CourseSemesters.jsx";
 import { parseDay, zonedDate } from "/imports/common/lib/days";
@@ -96,6 +97,7 @@ export default () => {
         onLoadMore={loadMore}
         tab={tab}
         onTab={chooseTab}
+        todo={data?.workshop && <TodoSection workshopId={workshopId} />}
         semesters={data?.workshop?.kind === "course" && (
           <CourseSemesters
             courseId={workshopId} data={semesters}

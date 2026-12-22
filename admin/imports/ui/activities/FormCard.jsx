@@ -8,13 +8,16 @@ import Typography from '@mui/material/Typography';
 const BANDS = {
   activity: { bgcolor: '#f0f9ff', borderColor: '#e0f2fe', color: '#075985' },
   event: { bgcolor: '#f0fdf4', borderColor: '#dcfce7', color: '#166534' },
+  // Att göra, as its pages in the app: grey for a routine, sand for a task.
+  routine: { bgcolor: '#f3f4f6', borderColor: '#e5e7eb', color: '#374151' },
+  task: { bgcolor: '#fefce8', borderColor: '#fef3c7', color: '#854d0e' },
 };
 
 /**
  * A part of the activity or event form, as a card with its heading in a
  * coloured band, so a long form reads in parts.
  *
- * @param {{ title: string, kind?: 'activity'|'event', children: React.ReactNode }} props
+ * @param {{ title: string, kind?: 'activity'|'event'|'routine'|'task', children: React.ReactNode }} props
  */
 export const FormCard = ({ title, kind = 'event', children }) => (
   <Paper variant="outlined" component="section" sx={{ mb: 2, overflow: 'hidden' }}>

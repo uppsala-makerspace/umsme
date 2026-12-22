@@ -14,6 +14,8 @@ import { Groups } from '/imports/common/collections/groups';
 import { Workshops } from '/imports/common/collections/workshops';
 import { Activities } from '/imports/common/collections/activities';
 import { Events } from '/imports/common/collections/events';
+import { Routines } from '/imports/common/collections/routines';
+import { Tasks } from '/imports/common/collections/tasks';
 import { Categories } from '/imports/common/collections/categories';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
 import { Spaces } from '/imports/common/collections/spaces';
@@ -210,6 +212,21 @@ export default () => {
     if (!(await hasRole(this.userId, DOMAIN_ROLES.activities))) return this.ready();
     const event = await Events.findOneAsync(docId, { fields: { activityId: 1 } });
     return event?.activityId ? [Events.find(docId), Activities.find(event.activityId)] : Events.find(docId);
+  });
+
+  // A routine or a task of Att göra, whole, and a task's routine, whose
+  // values an empty field of it is (common/server/todo/admin.js).
+  Meteor.publish('admin.todo.routine', async function (docId) {
+    check(docId, String);
+    if (!(await hasRole(this.userId, DOMAIN_ROLES.todo))) return this.ready();
+    return Routines.find(docId);
+  });
+
+  Meteor.publish('admin.todo.task', async function (docId) {
+    check(docId, String);
+    if (!(await hasRole(this.userId, DOMAIN_ROLES.todo))) return this.ready();
+    const task = await Tasks.findOneAsync(docId, { fields: { routineId: 1 } });
+    return task?.routineId ? [Tasks.find(docId), Routines.find(task.routineId)] : Tasks.find(docId);
   });
 
   Meteor.publish('admin.categories.list', async function () {

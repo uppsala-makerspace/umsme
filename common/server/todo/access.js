@@ -9,18 +9,23 @@ import { managesGroup, meetsRequirements } from '/imports/common/lib/todoRules';
  * admin (`isAdminish`), whether an active member of the association
  * (`active`, which the app decides; admin passes adminish), the groups one is
  * an active member or the responsible of, and the certificates one holds now.
+ * `full` for board and admin in the admin app (withFullAccess in todoRules.js),
+ * where `member` may be null: the account has none.
  *
- * @param {{member: object, userId: string, isAdminish: boolean, active: boolean}} args
+ * @param {{member: object, userId: string, isAdminish: boolean, active: boolean, full?: boolean}} args
  */
-export const actorFor = async ({ member, userId, isAdminish, active }) => {
-  const memberships = await GroupMemberships.find({ memberId: member._id, state: 'active' }, { fields: { groupId: 1 } }).fetchAsync();
-  const responsibleOf = await Groups.find({ responsibleMemberId: member._id }, { fields: { _id: 1 } }).fetchAsync();
-  const attestations = await Attestations.find({ memberId: member._id }).fetchAsync();
+export const actorFor = async ({ member, userId, isAdminish, active, full = false }) => {
+  // In admin, an account without a member (the bare admin login) is in no group.
+  const memberId = member?._id || null;
+  const memberships = memberId ? await GroupMemberships.find({ memberId, state: 'active' }, { fields: { groupId: 1 } }).fetchAsync() : [];
+  const responsibleOf = memberId ? await Groups.find({ responsibleMemberId: memberId }, { fields: { _id: 1 } }).fetchAsync() : [];
+  const attestations = memberId ? await Attestations.find({ memberId }).fetchAsync() : [];
   return {
-    member,
-    memberId: member._id,
+    member: member || null,
+    memberId,
     userId,
     isAdminish: !!isAdminish,
+    full: !!full && !!isAdminish,
     active: !!active || !!isAdminish,
     groupIds: new Set(memberships.map((m) => m.groupId)),
     responsibleOf: new Set(responsibleOf.map((g) => g._id)),

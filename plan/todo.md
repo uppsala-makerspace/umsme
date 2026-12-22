@@ -112,6 +112,55 @@ plus stängt (behövs inte längre) och avslaget förslag.
   från början) med skälen för Ändra, Ta och Gjort, för dem det gäller (whyNot i
   todoRules.js); inget frågetecken på det som är gjort eller väntar på bekräftelse. Den gråade Gjort-knappen är borta; dess förklaring står där.
 
+### Beslut under fas 4
+
+- Bekräfta och Komplettera kom redan i fas 2 (vyn Att bekräfta, knapparna på detaljsidan).
+- Området (verkstad, intresseområde eller kurs) följer alltid gruppen och är inget eget fält:
+  styrgruppens område (1:1), en aktivitetsgrupps via styrgruppen ovanför, inget för
+  funktionsgrupper och ospecificerade förslag (`groupWorkshopIds`, samma regel som för
+  aktiviteter; `workshopOf` i views.js). Räknas fram när det visas, följer gruppen. Formuläret
+  frågar bara efter Plats (rum) och säger var det visas. `workshopId` finns inte längre på
+  rutiner och ärenden. Från en verkstads sida förifylls dess styrgrupp.
+- Listorna filtreras på ett "Område eller grupp" (ett val, `?place=area:…|group:…|none`):
+  först områdena, sedan aktivitets- och funktionsgrupperna (en styrgrupp är sitt område) och
+  Ingen grupp ännu. Ett område visar det dess grupper ansvarar för, en grupp det den ansvarar
+  för. Valen kommer från `todo.choices`, så alla finns med även utan ärenden.
+- Sektionen Att göra på verkstadens, intresseområdets, kursens och gruppsidan: två kort
+  bredvid varandra, Öppna och Rutiner, med antalet där; varje kort öppnar listan filtrerad
+  (`place` från `sectionView`): verkstadens och styrgruppens på området, en aktivitets- eller
+  funktionsgrupps på gruppen, också med noll. Ingen rubrik och ingen egen skapa-knapp: man
+  skapar med listans plus, som fyller i gruppen. Verkstaden under kalendern, gruppen under
+  aktiviteterna.
+- Listvyerna har ett plus efter filtret (som aktivitetslistan) för aktiva medlemmar: under
+  Öppna direkt ett nytt ärende, under Rutiner direkt en ny rutin, under Alla och Mina ett val
+  mellan de två; inget under Föreslagna, Pågående, Att bekräfta och Klara. En vald grupp
+  (eller ett valt områdes styrgrupp) förifylls.
+- Översikten: Alla överst, Öppna/Rutiner, Mina/Pågående, Föreslagna/Att bekräfta (det som
+  väntar på en grupp, båda markerade för den som hanterar en grupp), Klara brett nederst.
+  Listväljaren följer samma ordning (`VIEWS`). Den som vill undvika dubbletter söker i Alla.
+- Ansvarig grupp väljs i tre delar, som utläggens konto: Mina grupper (de man hanterar, där man
+  lägger ut direkt), Övriga grupper och Ospecificerat (styrelsen fördelar). Väljer man bland
+  övriga eller ospecificerat står det att det blir ett förslag och att man får invänta beslut.
+  Mina grupper delas i Medlem i och Styr över (via styrgruppen ovanför, eller som styrelse
+  och admin) när man har båda sorterna.
+  Bara den som hanterar gruppen ser dess medlemmar och får välja Vem kan man fråga
+  (`todo.contactChoices` svarar tomt för andra, och servern nekar ett nytt namn från dem;
+  ett namn som redan står kvar, eller rutinens, får stå).
+- Efter att man skapat något hamnar man i listan där det syns, med raden markerad: utkast,
+  förslag och Gör själv under Mina (också förslag, eftersom Mina följer det hela vägen och
+  Föreslagna är de godkännandes kö), ett publicerat ärende under Öppna, en publicerad
+  rutin under Rutiner.
+- Admin: listorna Routines och Tasks (under Operation; ärendena filtreras Under way /
+  Done and closed / All) och en sida per rutin eller ärende med flikarna Details, Image,
+  Tasks (rutiner) och Log, som för aktiviteter. Över flikarna gruppens handlingar: Publish,
+  Approve, Confirm, Return to complete, Assign, Reject, Close, Archive, Restore. Ta, Gjort,
+  Klar och Släpp görs bara i appen.
+- Full åtkomst i admin (`full` på aktören, `withFullAccess` i todoRules.js): admin och board
+  ändrar en rutin eller ett ärende i vilket steg som helst och publicerar någon annans
+  färdiga utkast. En rutin med ärenden kan inte tas bort, bara arkiveras.
+- Admin-inloggningen utan medlem får handla men inte skriva nya; loggraden saknar då medlem
+  och visas som Admin.
+
 ## Faser
 
 1. **Datamodell och regler**: kollektioner `Routines`, `Tasks`, `TaskEvents` med scheman;

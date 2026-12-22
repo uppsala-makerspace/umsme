@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next";
 import { PlusIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS } from "/imports/common/lib/todoRules";
 import { localized } from "/imports/common/lib/groupRules";
+import { groupWorkshopIds } from "/imports/common/lib/activityRules";
 import Button from "/imports/components/Button";
 import ImageCard from "../../activities/components/ImageCard";
 import { TextField, SelectField, CheckField, Field, Card, control } from "../../activities/components/fields";
 import { estimateText, levelText, fieldsText } from "../components/format";
-import { todoMissing } from "../components/todoValues";
+import { todoMissing } from "/imports/common/lib/todoValues";
 import GroupSelect from "./GroupSelect";
 
 // What a new one may become, by whether one manages its group: published at
@@ -88,14 +89,9 @@ const TodoEditForm = ({
     : fallback);
   const placeholder = (field) => inherited?.[field] || "";
   const set = (field) => (value) => onChange(field, value);
-  // Where it is done, left to the group unless one names the workshop or
-  // space: ticked, the two are hidden and empty. A task of a routine keeps
-  // the fields, an empty one being the routine's.
-  const [groupDecides, setGroupDecides] = useState(!fromRoutine && !values.workshopId && !values.spaceId);
-  const leaveToGroup = (checked) => {
-    setGroupDecides(checked);
-    if (checked) { onChange("workshopId", ""); onChange("spaceId", ""); }
-  };
+  // The area it is shown at follows its group: the workshop, area of
+  // interest or course the group belongs to, as an activity is its group's.
+  const areaId = groupId ? groupWorkshopIds(choices.groups, choices.workshops)[groupId] : null;
   const options = (list) => list.map((x) => ({ value: x._id, label: localized(x.name, lang) || x.name }));
   let missingNote = null;
   if (missing.save.length) missingNote = t("todoMissingToSave", { fields: fieldsText(t, missing.save) });
@@ -139,6 +135,11 @@ const TodoEditForm = ({
           <GroupSelect kind={kind} groups={choices.groups} value={values.groupId} isNew={isNew}
             onChange={(id) => { onChange("contactMemberId", ""); onChange("groupId", id); }} onChoice={setGroupChoice} />
         )}
+        {groupId && (
+          <p className={`text-xs text-gray-500 mb-4 ${fromRoutine ? "mt-0" : "-mt-3"}`}>
+            {areaId ? t("todoShownAt", { area: name(choices.workshops, areaId) }) : t("todoShownAtNone")}
+          </p>
+        )}
         {/* Whom to ask is one of the group's, so right under it; only those
             who manage the group see its members and may name one. */}
         {manages && (
@@ -146,18 +147,9 @@ const TodoEditForm = ({
             onChange={set("contactMemberId")} empty={empty("contactMemberId", (id) => contacts.find((c) => c._id === id)?.name || "")}
             options={contacts.map((c) => ({ value: c._id, label: c.name }))} />
         )}
-        {!fromRoutine && (
-          <CheckField id="todo-groupDecidesWhere" label={t("todoGroupDecidesWhere")} checked={groupDecides} onChange={leaveToGroup} />
-        )}
-        {!groupDecides && (
-          <>
-            <SelectField id="todo-workshop" label={t("todoWorkshopLabel")} value={values.workshopId} onChange={set("workshopId")}
-              empty={empty("workshopId", (id) => name(choices.workshops, id))} options={options(choices.workshops)} />
-            <SelectField id="todo-space" label={t("todoSpaceLabel")} note={t("todoSpaceQualifier")}
-              hint={t("todoSpaceHint")} value={values.spaceId} onChange={set("spaceId")}
-              empty={empty("spaceId", (id) => name(choices.spaces, id))} options={options(choices.spaces)} />
-          </>
-        )}
+        <SelectField id="todo-space" label={t("todoSpaceLabel")} note={t("todoSpaceQualifier")}
+          hint={t("todoSpaceHint")} value={values.spaceId} onChange={set("spaceId")}
+          empty={empty("spaceId", (id) => name(choices.spaces, id))} options={options(choices.spaces)} />
       </Card>
 
       <Card title={t("todoCardHow")} kind={kind}>

@@ -8,10 +8,12 @@ import { TaskLog } from '/imports/common/collections/taskLog';
  *          imageMimeType?: string, from?: string, to?: string, fields?: string[]}} entry
  * @returns {Promise<string>} the line's id
  */
-export const addLog = (subject, { at = new Date(), comment, fields, ...entry }) =>
+export const addLog = (subject, { at = new Date(), comment, fields, memberId, ...entry }) =>
   TaskLog.insertAsync({
     ...(subject.taskId ? { taskId: subject.taskId } : { routineId: subject.routineId }),
     ...entry,
+    // None for the bare admin login, which has no member.
+    ...(memberId ? { memberId } : {}),
     at,
     ...(comment?.trim() ? { comment: comment.trim() } : {}),
     ...(fields?.length ? { fields } : {}),

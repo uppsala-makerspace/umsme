@@ -4,14 +4,22 @@ import { useTranslation } from "react-i18next";
 import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
 import Input from "../../../components/Input";
-import { FilterButton, FilterSection, FilterDropdown, filterSummary, toggled } from "../../../components/ListFilters";
+import { FilterButton, FilterSection, FilterDropdown, FilterChoice, filterSummary, toggled } from "../../../components/ListFilters";
 import { LEVELS } from "/imports/common/lib/todoRules";
 import TodoRow from "../components/TodoRow";
 import ViewSwitcher from "../components/ViewSwitcher";
-import { statusText, levelText, placeText, dayOf, dayHeading } from "../components/format";
+import NewTodoButton from "../components/NewTodoButton";
+import { localized } from "/imports/common/lib/groupRules";
+import { statusText, levelText, dayOf, dayHeading } from "../components/format";
 
-// The filters a view's list has: every view workshop and level; All also step and kind.
-export const EMPTY_FILTERS = { workshops: [], levels: [], statuses: [], kinds: [] };
+// The filters a view's list has: every view the area or group (one, `place`)
+// and level; All also step and kind.
+// What the plus after the filter writes in each list: one kind at once, or
+// a choice of both; none where one waits on others (Föreslagna and Att
+// bekräfta wait on a group) or has been done.
+const NEW_IN = { all: "choice", mine: "choice", open: "task", routines: "routine" };
+
+export const EMPTY_FILTERS = { place: "", levels: [], statuses: [], kinds: [] };
 
 // The steps of Mina, in the order they are shown.
 const MINE_STEPS = ["inProgress", "toConfirm", "proposed", "draft", "done"];
@@ -35,43 +43,61 @@ const sectionsOf = (view, rows, t) => {
 /**
  * One view of Att göra: the list behind a card of the overview, its
  * heading a switcher to the other views (counts and waiting from the
- * overview). A search on the name, and filters on the workshop (or
- * group, where none) and the level; the view of all also on the step and
- * on routine or task. Mina is grouped by step, Klara by day, with Load more
- * further back. Ta and Gjort on the rows that offer them.
+ * overview). A search on the name, and filters on the area or group (one:
+ * an area holds what its groups answer for) and the level; the view of all also on the step and on routine or task. For
+ * active members a plus to write a new task or routine (of the list's kind
+ * where it has one, none under Föreslagna, Pågående, Att bekräfta or
+ * Klara), of the group chosen (or the chosen area's) when one is. Mina is grouped by step, Klara
+ * by day, with Load more further back. Ta and Gjort on the rows that offer them.
  */
 const TodoList = ({
-  view, counts, waiting, loading, error, rows, more, loadingMore, onMore, filters, onFilter, onAction, busy, notice, actionError,
+  view, counts, waiting, loading, error, rows, more, loadingMore, onMore, filters, onFilter, onAction, busy, notice, actionError, mayCreate, created, places,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const placeKey = (row) => row.workshopId || row.groupId || "none";
-  const placeName = (row) => placeText(row, lang) || t("todoNoPlace");
-  const placeOptions = [...new Map(rows.map((r) => [placeKey(r), placeName(r)])).entries()]
-    .sort(([, a], [, b]) => a.localeCompare(b, lang))
-    .map(([key, label]) => ({ key, label }));
+  // One area or group: an area (workshop, area of interest or course) holds
+  // what its groups answer for, its steering group's and its activity
+  // groups'; a group (activity or function group) what it answers for;
+  // "none" the proposals of no group.
+  const byName = (list) => list.map((x) => ({ _id: x._id, label: localized(x.name, lang) || x._id }))
+    .sort((a, b) => a.label.localeCompare(b.label, lang));
+  const placeParts = [
+    { label: t("todoFilterAreas"), options: byName(places.areas).map((a) => ({ key: `area:${a._id}`, label: a.label })) },
+    {
+      label: t("todoFilterGroups"),
+      options: [...byName(places.groups).map((g) => ({ key: `group:${g._id}`, label: g.label })), { key: "none", label: t("todoNoGroup") }],
+    },
+  ];
+  const [placeKind, placeId] = (filters.place || "").split(":");
+  const atPlace = (row) => !filters.place
+    || (placeKind === "area" && row.workshopId === placeId)
+    || (placeKind === "group" && row.groupId === placeId)
+    || (placeKind === "none" && !row.groupId);
   const levelOptions = LEVELS.map((key) => ({ key, label: levelText(t, key) }));
   const statusOptions = [...new Map(rows.map((r) => [r.status, statusText(t, r.status, r.kind)]))]
     .map(([key, label]) => ({ key, label }));
   const kindOptions = [{ key: "task", label: t("todoTask") }, { key: "routine", label: t("todoRoutine") }];
 
   const active = {
-    workshops: filters.workshops.filter((k) => placeOptions.some((o) => o.key === k)),
+    place: filters.place || "",
     levels: filters.levels,
     statuses: filters.statuses,
     kinds: filters.kinds,
   };
-  const filtered = Object.values(active).some((list) => list.length > 0);
+  const filtered = !!active.place || [active.levels, active.statuses, active.kinds].some((list) => list.length > 0);
   const needle = search.trim().toLowerCase();
   const shown = rows.filter((r) => matchesSearch(r, needle)
-    && (!active.workshops.length || active.workshops.includes(placeKey(r)))
+    && atPlace(r)
     && (!active.levels.length || active.levels.includes(r.level))
     && (!active.statuses.length || active.statuses.includes(r.status))
     && (!active.kinds.length || active.kinds.includes(r.kind)));
   const set = (name, key) => onFilter({ ...active, [name]: toggled(active[name], key) });
+  // A new one is the chosen group's; at a chosen area its steering group's
+  // (the form fills in the group).
+  const newQuery = placeKind === "group" ? `group=${placeId}` : placeKind === "area" ? `workshop=${placeId}` : "";
 
   return (
     <MainContent>
@@ -85,12 +111,13 @@ const TodoList = ({
           placeholder={t("todoSearch")} aria-label={t("todoSearch")} className="mb-0 flex-1" />
         <FilterButton open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} filtered={filtered}
           controls="todo-filters" label={t("todoFilter")} activeLabel={t("todoFilterActive")} />
+        {mayCreate && NEW_IN[view] && <NewTodoButton kind={NEW_IN[view] === "choice" ? null : NEW_IN[view]} query={newQuery} />}
       </div>
 
       {filtersOpen && (
         <FilterSection id="todo-filters" filtered={filtered} onClear={() => onFilter(EMPTY_FILTERS)}>
-          <FilterDropdown id="todo-filter-place" label={t("todoFilterPlace")} options={placeOptions} selected={active.workshops}
-            summary={filterSummary(placeOptions, active.workshops, { none: t("filterAll") })} onToggle={(key) => set("workshops", key)} />
+          <FilterChoice id="todo-filter-place" label={t("todoFilterPlace")} all={t("filterAll")} value={active.place}
+            parts={placeParts} onChange={(place) => onFilter({ ...active, place })} />
           <FilterDropdown id="todo-filter-level" label={t("todoFilterLevel")} options={levelOptions} selected={active.levels}
             summary={filterSummary(levelOptions, active.levels, { none: t("filterAll") })} onToggle={(key) => set("levels", key)} />
           {view === "all" && (
@@ -114,7 +141,7 @@ const TodoList = ({
             {section.heading && <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mt-4 mb-2">{section.heading}</h2>}
             <ul className="list-none p-0 m-0">
               {section.rows.map((row) => (
-                <TodoRow key={`${row.kind}-${row._id}`} row={row} busy={busy} onAction={onAction} />
+                <TodoRow key={`${row.kind}-${row._id}`} row={row} busy={busy} onAction={onAction} highlight={created === `${row.kind}-${row._id}`} />
               ))}
             </ul>
           </section>
@@ -141,7 +168,7 @@ TodoList.propTypes = {
   loadingMore: PropTypes.bool,
   onMore: PropTypes.func,
   filters: PropTypes.shape({
-    workshops: PropTypes.arrayOf(PropTypes.string),
+    place: PropTypes.string,
     levels: PropTypes.arrayOf(PropTypes.string),
     statuses: PropTypes.arrayOf(PropTypes.string),
     kinds: PropTypes.arrayOf(PropTypes.string),
@@ -151,6 +178,13 @@ TodoList.propTypes = {
   busy: PropTypes.bool,
   notice: PropTypes.string,
   actionError: PropTypes.string,
+  // Whether one may write new ones (active members): the plus after the filter.
+  mayCreate: PropTypes.bool,
+  // The one just written (`task-<id>` or `routine-<id>`), marked in the list.
+  created: PropTypes.string,
+  // What the filter on area or group offers: the areas, and the activity
+  // and function groups (a steering group being its area).
+  places: PropTypes.shape({ areas: PropTypes.array, groups: PropTypes.array }),
 };
 
 TodoList.defaultProps = {
@@ -168,6 +202,9 @@ TodoList.defaultProps = {
   busy: false,
   notice: null,
   actionError: null,
+  mayCreate: false,
+  created: null,
+  places: { areas: [], groups: [] },
 };
 
 export default TodoList;

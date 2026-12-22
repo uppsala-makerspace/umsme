@@ -10,7 +10,7 @@ import { AuditLog } from '/imports/common/collections/auditLog';
 import {
   actorFor, createRoutine, updateRoutine, actOnRoutine, removeRoutine, routineLocked,
   createTask, taskFromRoutine, updateTask, actOnTask, removeTask,
-  listView, overview, badgeCount, taskView, routineView, routineTasks, sectionView,
+  listView, overview, badgeCount, taskView, routineView, routineTasks, sectionView, adminList, adminDetail,
 } from '/imports/common/server/todo';
 
 const prefix = 'todotest-';
@@ -84,9 +84,11 @@ describe('todo: routines and tasks', function () {
       assert.deepStrictEqual(await logTypes({ taskId: id }), ['created']);
     });
 
-    it('takes the workshop’s steering group as the group that answers for it', async function () {
-      const id = await createTask(complete({ workshopId }), { mode: 'propose' }, as('olle'));
-      assert.strictEqual((await Tasks.findOneAsync(id)).groupId, steering);
+    it('keeps a proposal of no group without one, shown at no area', async function () {
+      const id = await createTask(complete({ name: `${prefix}Ingen grupp` }), { mode: 'propose' }, as('olle'));
+      assert.strictEqual((await Tasks.findOneAsync(id)).groupId, undefined);
+      const row = (await listView('proposed', as('olle'), { search: 'Ingen grupp' })).rows.find((r) => r._id === id);
+      assert.strictEqual(row.workshopId, null);
     });
 
     it('lets only those who manage the group publish, and only when complete', async function () {
@@ -228,7 +230,7 @@ describe('todo: routines and tasks', function () {
     let routineId;
 
     before(async function () {
-      routineId = await createRoutine(complete({ name: `${prefix}Sopa golvet`, workshopId }), { mode: 'publish' }, as('anna'));
+      routineId = await createRoutine(complete({ name: `${prefix}Sopa golvet`, groupId: steering }), { mode: 'publish' }, as('anna'));
     });
 
     it('are proposed by anyone and published by their group', async function () {
@@ -369,9 +371,9 @@ describe('todo: routines and tasks', function () {
 
     it('take their tasks along to a new group', async function () {
       const before = await Routines.findOneAsync(routineId);
-      await updateRoutine(routineId, complete({ name: before.name, workshopId, groupId: activityGroup }), as('anna'));
+      await updateRoutine(routineId, complete({ name: before.name, groupId: activityGroup }), as('anna'));
       assert.strictEqual(await Tasks.find({ routineId, groupId: { $ne: activityGroup } }).countAsync(), 0);
-      await updateRoutine(routineId, complete({ name: before.name, workshopId, groupId: steering }), as('anna'));
+      await updateRoutine(routineId, complete({ name: before.name, groupId: steering }), as('anna'));
     });
 
     it('can be removed by board only without tasks, a draft by its writer', async function () {
@@ -396,16 +398,29 @@ describe('todo: routines and tasks', function () {
       assert.strictEqual(routines.rows.length, 1);
       assert.strictEqual(routines.rows[0].workshopName.sv, `${prefix}Träverkstaden`);
       const atWorkshop = await sectionView({ workshopId }, as('olle'));
-      assert.ok(atWorkshop.routines.length >= 1);
-      assert.ok([...atWorkshop.open, ...atWorkshop.routines].every((r) => r.workshopId === workshopId));
+      const published = await listView('routines', as('olle'));
+      assert.ok(atWorkshop.routines >= 1);
+      assert.strictEqual(atWorkshop.routines, published.rows.filter((r) => r.workshopId === workshopId).length);
+      const open = await listView('open', as('olle'));
+      assert.strictEqual(atWorkshop.open, open.rows.filter((r) => r.workshopId === workshopId).length);
     });
 
-    it('show one without a workshop at the one its group belongs to', async function () {
-      const id = await createTask(complete({ name: `${prefix}Utan verkstad`, groupId: activityGroup, workshopId: null }), { mode: 'post' }, as('erik'));
-      const row = (await listView('open', as('olle'), { search: 'Utan verkstad' })).rows.find((r) => r._id === id);
+    it('show one at the area its group belongs to, and at its group', async function () {
+      const before = await sectionView({ workshopId }, as('olle'));
+      const atGroup = await sectionView({ groupId: activityGroup }, as('olle'));
+      const id = await createTask(complete({ name: `${prefix}Slipa bänken`, groupId: activityGroup }), { mode: 'post' }, as('erik'));
+      const row = (await listView('open', as('olle'), { search: 'Slipa bänken' })).rows.find((r) => r._id === id);
       assert.strictEqual(row.workshopId, workshopId);
       assert.strictEqual(row.workshopName.sv, `${prefix}Träverkstaden`);
-      assert.ok((await sectionView({ workshopId }, as('olle'))).open.some((r) => r._id === id));
+      assert.strictEqual((await sectionView({ workshopId }, as('olle'))).open, before.open + 1);
+      assert.strictEqual((await sectionView({ groupId: activityGroup }, as('olle'))).open, atGroup.open + 1);
+    });
+
+    it('count at a steering group what its area holds, and say which filter shows it', async function () {
+      const atArea = await sectionView({ workshopId }, as('olle'));
+      const atSteering = await sectionView({ groupId: steering }, as('olle'));
+      assert.deepStrictEqual([atSteering.open, atSteering.routines, atSteering.place], [atArea.open, atArea.routines, `area:${workshopId}`]);
+      assert.strictEqual((await sectionView({ groupId: activityGroup }, as('olle'))).place, `group:${activityGroup}`);
     });
 
     it('count what waits for one on the tab', async function () {
@@ -418,6 +433,50 @@ describe('todo: routines and tasks', function () {
       const { counts } = await overview(as('olle'));
       assert.ok(counts.routines >= 1);
       assert.ok(counts.mine >= 1);
+    });
+  });
+
+  describe('admin', function () {
+    let full;
+    before(async function () {
+      full = await actorFor({ member: await Members.findOneAsync(ids.board), userId: `${prefix}u-board`, isAdminish: true, active: true, full: true });
+    });
+
+    it('lists drafts too, with the names of groups and people', async function () {
+      const id = await createTask(complete({ name: `${prefix}Utkast för admin` }), { mode: 'draft' }, as('olle'));
+      const row = (await adminList('task')).find((r) => r._id === id);
+      assert.strictEqual(row.status, 'draft');
+      assert.strictEqual(row.createdByName, 'olle Testsson');
+    });
+
+    it('changes and publishes another’s draft, and edits a task that is done', async function () {
+      const id = await createTask(complete({ name: `${prefix}Någon annans` }), { mode: 'draft' }, as('olle'));
+      await rejects(actOnTask(id, 'publish', {}, as('board')), 'not-allowed');
+      await updateTask(id, { ...complete({ name: `${prefix}Någon annans, rättad` }), groupId: steering }, full);
+      assert.deepStrictEqual((await adminDetail('task', id, full)).actions, ['edit', 'publish']);
+      await actOnTask(id, 'publish', {}, full);
+      await actOnTask(id, 'close', {}, full);
+      await updateTask(id, { ...complete({ name: `${prefix}Stängd, rättad` }), groupId: steering }, full);
+      assert.strictEqual((await Tasks.findOneAsync(id)).name, `${prefix}Stängd, rättad`);
+    });
+
+    it('acts without a member, but does not write without one', async function () {
+      const memberless = await actorFor({ member: null, userId: `${prefix}u-admin`, isAdminish: true, active: true, full: true });
+      await rejects(createRoutine(complete(), { mode: 'draft' }, memberless), 'not-allowed');
+      const id = await createTask(complete({ groupId: steering }), { mode: 'post' }, as('anna'));
+      await actOnTask(id, 'close', { comment: 'Behövs inte' }, memberless);
+      const line = await TaskLog.findOneAsync({ taskId: id, type: 'closed' });
+      assert.strictEqual(line.memberId, undefined);
+    });
+
+    it('shows a routine with its tasks and log', async function () {
+      const routineId = await createRoutine(complete({ groupId: steering }), { mode: 'publish' }, as('anna'));
+      await taskFromRoutine(routineId, { mode: 'done' }, as('olle'));
+      const detail = await adminDetail('routine', routineId, full);
+      assert.strictEqual(detail.taskCount, 1);
+      assert.deepStrictEqual(detail.tasks.rows.map((r) => r.status), ['done']);
+      assert.deepStrictEqual(detail.log.map((l) => l.type), ['published']);
+      assert.ok(detail.actions.includes('archive'));
     });
   });
 });

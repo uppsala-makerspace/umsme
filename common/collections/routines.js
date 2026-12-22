@@ -11,7 +11,6 @@ if (Meteor.isServer) {
   Meteor.startup(async () => {
     try {
       await Routines.rawCollection().createIndex({ status: 1, groupId: 1 });
-      await Routines.rawCollection().createIndex({ workshopId: 1 });
     } catch (e) {
       console.error('Routines index creation failed', e);
     }

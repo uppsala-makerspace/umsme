@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -81,12 +81,17 @@ RowButton.propTypes = { row: PropTypes.object.isRequired, busy: PropTypes.bool, 
 /**
  * One routine or task in a list: its name and badges, where, how long and
  * which level, or who has it or did it, and the one handling the row offers.
+ * `highlight`, the one just written, is framed in green and scrolled to.
  */
 // The steps a row names before its other words, those that ask something in yellow.
 const ROW_STEPS = { draft: "text-gray-700", proposed: "text-amber-700", inProgress: "text-gray-700", toConfirm: "text-amber-700", closed: "text-gray-700", archived: "text-gray-700" };
 
-const TodoRow = ({ row, busy, onAction }) => {
+const TodoRow = ({ row, busy, onAction, highlight }) => {
   const { t, i18n } = useTranslation();
+  const ref = useRef(null);
+  useEffect(() => {
+    if (highlight) ref.current?.scrollIntoView?.({ block: "center" });
+  }, [highlight]);
   const lang = i18n.language || "sv";
   // Under the name one grey line: the step where it says something, then
   // who has it or did it, else where, how long and which level, and that it
@@ -100,7 +105,7 @@ const TodoRow = ({ row, busy, onAction }) => {
   if (row.status === "done") meta = [row.doneByName, dateTime(row.doneAt)].filter(Boolean).join(" · ");
   const step = ROW_STEPS[row.status];
   return (
-    <li className="flex items-center gap-3 mb-2 p-3 rounded-lg bg-white border border-gray-200">
+    <li ref={ref} className={`flex items-center gap-3 mb-2 p-3 rounded-lg bg-white border ${highlight ? "border-2 border-brand-green" : "border-gray-200"}`}>
       {row.status === "done" && <CheckCircleIcon className="w-6 h-6 text-brand-green flex-shrink-0" aria-hidden="true" />}
       <Link to={itemPath(row)} className="flex-1 min-w-0 no-underline text-inherit">
         <span className="flex flex-wrap items-center gap-2">
@@ -129,8 +134,9 @@ TodoRow.propTypes = {
   row: PropTypes.object.isRequired,
   busy: PropTypes.bool,
   onAction: PropTypes.func,
+  highlight: PropTypes.bool,
 };
 
-TodoRow.defaultProps = { busy: false, onAction: () => {} };
+TodoRow.defaultProps = { highlight: false, busy: false, onAction: () => {} };
 
 export default TodoRow;

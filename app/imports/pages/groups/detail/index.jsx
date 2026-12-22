@@ -5,6 +5,7 @@ import { useSignedIn } from "../../activities/components/useSignedIn";
 import Layout from "/imports/components/Layout/Layout";
 import { AppDataContext } from "/imports/context/AppDataContext";
 import { MemberInfoContext } from "/imports/context/MemberInfoContext";
+import TodoSection from "../../todo/section";
 import GroupDetail from "./GroupDetail.jsx";
 
 export default () => {
@@ -72,6 +73,7 @@ export default () => {
           Meteor.callAsync("groups.lookupMemberNumber", groupId, memberNumber)
         }
         onRemoveMember={(memberId) => runAction("groups.removeMember", groupId, memberId)}
+        todo={data?.group && <TodoSection groupId={groupId} />}
         onAddMember={async (memberNumber) => {
           await Meteor.callAsync("groups.addMemberByNumber", groupId, memberNumber);
           await fetchData();

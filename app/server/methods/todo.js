@@ -35,7 +35,6 @@ const TodoFields = Match.ObjectIncluding({
   instruction: Match.Maybe(String),
   checklist: Match.Maybe([String]),
   groupId: Match.Maybe(String),
-  workshopId: Match.Maybe(String),
   spaceId: Match.Maybe(String),
   estimate: Match.Maybe(String),
   level: Match.Maybe(String),
@@ -58,7 +57,6 @@ const Payload = Match.Maybe({
 
 const Filters = Match.Maybe({
   search: Match.Maybe(String),
-  workshopId: Match.Maybe(String),
   level: Match.Maybe(String),
   status: Match.Maybe(String),
   kind: Match.Maybe(String),
