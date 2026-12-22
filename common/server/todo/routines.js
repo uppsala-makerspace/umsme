@@ -75,7 +75,15 @@ const requireAction = async (routine, actor, action) => {
 
 const missingError = (missing, what) => new Meteor.Error('incomplete', `${what}: ${missing.join(', ')}`, { missing });
 
-const checkContact = async (doc, actor) => {
+/**
+ * Whom to ask must be one of the responsible group's. Only those who manage
+ * the group may name one, as only they may see its members: when the name
+ * is new (not `before`'s, nor the routine's a task inherits), the actor must
+ * manage the group.
+ */
+const checkContact = async (doc, actor, before = null) => {
+  const named = doc.contactMemberId && doc.contactMemberId !== before?.contactMemberId;
+  if (named && !(await manages(actor, doc.groupId))) refuse('Only those who manage its group may name whom to ask');
   if (!(await contactAllowed(doc.contactMemberId, doc.groupId, actor))) {
     throw new Meteor.Error('bad-contact', 'Whom to ask must be a member of the responsible group');
   }
@@ -149,7 +157,7 @@ export const updateRoutine = async (routineId, fields, actor, expectedUpdatedAt)
     // Moving it to another group is for those who manage that one too.
     if (!(await manages(actor, after.groupId))) refuse('You do not manage that group');
   }
-  await checkContact(after, actor);
+  await checkContact(after, actor, before);
   $set.updatedAt = new Date();
   await Routines.updateAsync(routineId, Object.keys($unset).length ? { $set, $unset } : { $set });
   if ((before.groupId || null) !== (after.groupId || null)) {

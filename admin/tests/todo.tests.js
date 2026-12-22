@@ -111,6 +111,18 @@ describe('todo: routines and tasks', function () {
       await createTask({ ...own, contactMemberId: ids.anna }, { mode: 'post' }, as('anna'));
       await createTask({ ...own, contactMemberId: ids.olle }, { mode: 'post' }, as('board'));
     });
+
+    it('lets only those who manage the group name whom to ask, and see whom', async function () {
+      const proposal = complete({ groupId: steering });
+      await rejects(createTask({ ...proposal, contactMemberId: ids.anna }, { mode: 'propose' }, as('erik')), 'not-allowed');
+      const id = await createTask(proposal, { mode: 'propose' }, as('erik'));
+      // Its group may; taken back as a draft, the proposer may change the rest.
+      await updateTask(id, { ...proposal, contactMemberId: ids.anna }, as('anna'));
+      await actOnTask(id, 'withdraw', {}, as('erik'));
+      await rejects(updateTask(id, { ...proposal, contactMemberId: ids.olle }, as('erik')), 'not-allowed');
+      await updateTask(id, { ...proposal, contactMemberId: ids.anna, name: `${prefix}Ändrat förslag` }, as('erik'));
+      assert.strictEqual((await Tasks.findOneAsync(id)).contactMemberId, ids.anna);
+    });
   });
 
   describe('a task’s way', function () {

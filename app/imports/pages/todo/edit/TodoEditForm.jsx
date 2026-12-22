@@ -9,6 +9,7 @@ import ImageCard from "../../activities/components/ImageCard";
 import { TextField, SelectField, CheckField, Field, Card, control } from "../../activities/components/fields";
 import { estimateText, levelText, fieldsText } from "../components/format";
 import { todoMissing } from "../components/todoValues";
+import GroupSelect from "./GroupSelect";
 
 // What a new one may become, by whether one manages its group: published at
 // once (a task also taken by oneself), else proposed to the group; a draft
@@ -22,12 +23,12 @@ const MODE_LABELS = {
   save: "save", draft: "todoSaveDraft", propose: "todoAction_propose", post: "todoAction_publish", publish: "todoAction_publish", self: "todoAction_doSelf",
 };
 
-/** The steps (checklist), one field each, added and removed. */
-const Steps = ({ steps, onChange, inheritedCount }) => {
+/** The steps (checklist), one field each, added and removed; `required` marks them so. */
+const Steps = ({ steps, onChange, inheritedCount, required }) => {
   const { t } = useTranslation();
   const set = (i, value) => onChange(steps.map((s, j) => (j === i ? value : s)));
   return (
-    <Field id="todo-step-0" label={t("todoChecklistLabel")}
+    <Field id="todo-step-0" label={t("todoChecklistLabel")} required={required}
       hint={inheritedCount && !steps.some((s) => s.trim()) ? t("todoInheritedSteps", { count: inheritedCount }) : t("todoChecklistHint")}>
       <ol className="list-none m-0 p-0">
         {steps.map((step, i) => (
@@ -101,23 +102,37 @@ const TodoEditForm = ({
       <Card title={t("todoCardWhat")} kind={kind}>
         <TextField id="todo-name" label={t("todoNameLabel")} required={required} hint={t("todoNameHint")} value={values.name} onChange={set("name")} maxLength={120}
           placeholder={placeholder("name")} />
+        {/* How long and which level, side by side right under the name. */}
+        <div className="grid grid-cols-2 gap-3 [&_label]:whitespace-nowrap">
+          <SelectField id="todo-estimate" label={t("todoEstimateLabel")} required={required} value={values.estimate} onChange={set("estimate")}
+            empty={empty("estimate", (v) => estimateText(t, v), t("todoChoose"))}
+            options={ESTIMATES.map((v) => ({ value: v, label: estimateText(t, v) }))} />
+          <SelectField id="todo-level" label={t("todoLevelLabel")} required={required} value={values.level} onChange={set("level")}
+            hint={level ? t(`todoLevelHint_${level}`) : undefined}
+            empty={empty("level", (v) => levelText(t, v), t("todoChoose"))}
+            options={LEVELS.map((v) => ({ value: v, label: levelText(t, v) }))} />
+        </div>
         <TextField id="todo-instruction" label={t("todoInstructionLabel")} required={required} hint={t("todoInstructionHint")} multiline
           value={values.instruction} onChange={set("instruction")} maxLength={5000} placeholder={placeholder("instruction")} />
-        <Steps steps={values.checklist} onChange={set("checklist")} inheritedCount={inherited?.checklist?.length || 0} />
+        {/* Steps are needed to publish for beginners (publishMissing). */}
+        <Steps steps={values.checklist} onChange={set("checklist")} inheritedCount={inherited?.checklist?.length || 0}
+          required={required && level === "anyone"} />
         <TextField id="todo-doneMeans" label={t("todoDoneMeansLabel")} hint={t("todoDoneMeansHint")} multiline rows={3}
           value={values.doneMeans} onChange={set("doneMeans")} maxLength={2000} placeholder={placeholder("doneMeans")} />
       </Card>
 
       <Card title={t("todoCardWhere")} kind={kind}>
         {!fromRoutine && (
-          <SelectField id="todo-group" label={t("todoGroupLabel")} value={values.groupId} onChange={set("groupId")}
-            hint={values.groupId ? t(manages ? "todoGroupManages" : "todoGroupProposes") : t("todoGroupNoneHint")}
-            empty={t("todoGroupNone")} options={options(choices.groups)} />
+          <GroupSelect kind={kind} groups={choices.groups} value={values.groupId} isNew={isNew}
+            onChange={(id) => { onChange("contactMemberId", ""); onChange("groupId", id); }} />
         )}
-        {/* Whom to ask is one of the group's, so right under it. */}
-        <SelectField id="todo-contact" label={t("todoContactLabel")} note={t("todoOptional")} hint={t("todoContactHint")} value={values.contactMemberId}
-          onChange={set("contactMemberId")} empty={empty("contactMemberId", (id) => contacts.find((c) => c._id === id)?.name || "")}
-          options={contacts.map((c) => ({ value: c._id, label: c.name }))} />
+        {/* Whom to ask is one of the group's, so right under it; only those
+            who manage the group see its members and may name one. */}
+        {manages && (
+          <SelectField id="todo-contact" label={t("todoContactLabel")} note={t("todoOptional")} hint={t("todoContactHint")} value={values.contactMemberId}
+            onChange={set("contactMemberId")} empty={empty("contactMemberId", (id) => contacts.find((c) => c._id === id)?.name || "")}
+            options={contacts.map((c) => ({ value: c._id, label: c.name }))} />
+        )}
         <SelectField id="todo-workshop" label={t("todoWorkshopLabel")} value={values.workshopId} onChange={set("workshopId")}
           empty={empty("workshopId", (id) => name(choices.workshops, id))} options={options(choices.workshops)} />
         <SelectField id="todo-space" label={t("todoSpaceLabel")} note={t("todoSpaceQualifier")}
@@ -126,13 +141,6 @@ const TodoEditForm = ({
       </Card>
 
       <Card title={t("todoCardHow")} kind={kind}>
-        <SelectField id="todo-estimate" label={t("todoEstimateLabel")} required={required} value={values.estimate} onChange={set("estimate")}
-          empty={empty("estimate", (v) => estimateText(t, v), t("todoChoose"))}
-          options={ESTIMATES.map((v) => ({ value: v, label: estimateText(t, v) }))} />
-        <SelectField id="todo-level" label={t("todoLevelLabel")} required={required} value={values.level} onChange={set("level")}
-          hint={level ? t(`todoLevelHint_${level}`) : undefined}
-          empty={empty("level", (v) => levelText(t, v), t("todoChoose"))}
-          options={LEVELS.map((v) => ({ value: v, label: levelText(t, v) }))} />
         <SelectField id="todo-confirmation" label={t("todoConfirmationLabel")} value={values.confirmation} onChange={set("confirmation")}
           empty={empty("confirmation", (v) => t(`todoConfirmation_${v}`), fromRoutine ? t("todoNoneChosen") : undefined)}
           options={CONFIRMATIONS.map((v) => ({ value: v, label: t(`todoConfirmation_${v}`) }))} />

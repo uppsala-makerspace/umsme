@@ -1183,6 +1183,10 @@ video {
   min-width: 0px;
 }
 
+.min-w-44 {
+  min-width: 11rem;
+}
+
 .min-w-5 {
   min-width: 1.25rem;
 }
@@ -3038,4 +3042,8 @@ body {
   .sm\:pr-4 {
     padding-right: 1rem;
   }
+}
+
+.\[\&_label\]\:whitespace-nowrap label {
+  white-space: nowrap;
 }

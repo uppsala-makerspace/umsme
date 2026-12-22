@@ -7,7 +7,7 @@ import { Spaces } from "/imports/common/collections/spaces";
 import { Members } from "/imports/common/collections/members";
 import { Certificates } from "/imports/common/collections/certificates";
 import {
-  managedGroupIds,
+  manages, managedGroupIds,
   createRoutine, updateRoutine, setRoutineImage, actOnRoutine, removeRoutine,
   createTask, taskFromRoutine, updateTask, setTaskImage, actOnTask, removeTask,
   listView, overview, taskView, routineView, routineTasks, sectionView,
@@ -100,7 +100,8 @@ Meteor.methods({
   },
 
   /**
-   * What the forms choose among: every group (and whether one manages it),
+   * What the forms choose among: every group (whether one manages it, and
+   * whether as its member),
    * workshops and areas of interest with their steering group, spaces and
    * certificates.
    */
@@ -112,7 +113,14 @@ Meteor.methods({
     const spaces = await Spaces.find({}, { fields: { name: 1 }, sort: { "name.sv": 1 } }).fetchAsync();
     const certificates = await Certificates.find({}, { fields: { name: 1 }, sort: { "name.sv": 1 } }).fetchAsync();
     return {
-      groups: groups.map((g) => ({ ...g, manages: managed === null || managed.includes(g._id) })),
+      // `member`: an active member or the responsible of the group itself,
+      // the others one manages being those one governs (from the steering
+      // group above, or as board and admin).
+      groups: groups.map((g) => ({
+        ...g,
+        manages: managed === null || managed.includes(g._id),
+        member: actor.groupIds.has(g._id) || actor.responsibleOf.has(g._id),
+      })),
       workshops,
       spaces,
       certificates,
@@ -123,8 +131,9 @@ Meteor.methods({
 
   /**
    * Whom one may name as whom to ask for a group: its active members and
-   * those of the steering group above it. Board and admin may name anyone,
-   * and search for them by name.
+   * those of the steering group above it, shown only to those who manage the
+   * group (who else may not see its members, nor name one). Board and admin
+   * may name anyone, and search for them by name.
    */
   "todo.contactChoices": async (groupId, search) => {
     check(groupId, Match.Maybe(String));
@@ -134,7 +143,7 @@ Meteor.methods({
       const re = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
       return Members.find({ name: re }, { fields: { name: 1 }, sort: { name: 1 }, limit: 20 }).fetchAsync();
     }
-    if (!groupId || !actor.active) return [];
+    if (!groupId || !actor.active || !(await manages(actor, groupId))) return [];
     const group = await Groups.findOneAsync(groupId, { fields: { parentGroupId: 1, type: 1 } });
     const groupIds = [groupId, ...(group?.type === "responsibility" && group.parentGroupId ? [group.parentGroupId] : [])];
     const memberIds = (await GroupMemberships.find({ groupId: { $in: groupIds }, state: "active" }, { fields: { memberId: 1 } }).fetchAsync())

@@ -4,7 +4,8 @@ import { todoValues } from "../components/todoValues";
 
 const choices = {
   groups: [
-    { _id: "g1", name: { sv: "Styrgrupp Träverkstaden" }, manages: true },
+    { _id: "g1", name: { sv: "Styrgrupp Träverkstaden" }, manages: true, member: true },
+    { _id: "g4", name: { sv: "Svarvgruppen" }, manages: true, member: false },
     { _id: "g2", name: { sv: "Lokalgruppen" }, manages: false },
     { _id: "g3", name: { sv: "Laserskärare" }, manages: false },
   ],

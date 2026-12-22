@@ -53,7 +53,15 @@ const requireAction = async (resolved, actor, action) => {
   if (!(await actionsOnTask(resolved, actor)).includes(action)) refuse();
 };
 
-const checkContact = async (doc, actor) => {
+/**
+ * Whom to ask must be one of the responsible group's. Only those who manage
+ * the group may name one, as only they may see its members: when the name
+ * is new (not `before`'s, nor the routine's a task inherits), the actor must
+ * manage the group.
+ */
+const checkContact = async (doc, actor, before = null) => {
+  const named = doc.contactMemberId && doc.contactMemberId !== before?.contactMemberId;
+  if (named && !(await manages(actor, doc.groupId))) refuse('Only those who manage its group may name whom to ask');
   if (!(await contactAllowed(doc.contactMemberId, doc.groupId, actor))) {
     throw new Meteor.Error('bad-contact', 'Whom to ask must be a member of the responsible group');
   }
@@ -177,7 +185,7 @@ export const taskFromRoutine = async (routineId, { mode, fields = {}, ...payload
   };
   if (mode === 'post') {
     const resolved = resolveTask(own, routine);
-    await checkContact(resolved, actor);
+    await checkContact(resolved, actor, routine);
     const taskId = await Tasks.insertAsync({ ...base, status: 'open' });
     await addLog({ taskId }, { type: 'published', memberId: actor.memberId, to: 'open', at: now, comment: payload.comment });
     return taskId;
@@ -219,7 +227,7 @@ export const updateTask = async (taskId, fields, actor, expectedUpdatedAt) => {
     if (lacks.length) throw missingError(lacks, 'A published task needs');
     if (!(await manages(actor, resolvedAfter.groupId))) refuse('You do not manage that group');
   }
-  await checkContact(resolvedAfter, actor);
+  await checkContact(resolvedAfter, actor, resolvedBefore);
   $set.updatedAt = new Date();
   await Tasks.updateAsync({ _id: taskId, status: before.status }, Object.keys($unset).length ? { $set, $unset } : { $set });
   const fieldsChanged = changedFields(resolvedBefore, resolvedAfter);
