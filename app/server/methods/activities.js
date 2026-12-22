@@ -577,9 +577,17 @@ Meteor.methods({
     const used = [...new Set(activities.map((a) => a.categoryId).filter(Boolean))];
     const categories = (await Categories.find({ _id: { $in: used } }, { sort: { sortOrder: 1, "name.sv": 1 } }).fetchAsync())
       .map((c) => ({ _id: c._id, name: c.name }));
+    // What the filter on area or group offers: the areas and the
+    // groups with their type (the list leaves out steering groups, each
+    // being its area).
+    const places = {
+      areas: await Workshops.find({ status: { $ne: "decommissioned" } }, { fields: { name: 1, groupId: 1 } }).fetchAsync(),
+      groups: await Groups.find({}, { fields: { name: 1, type: 1 } }).fetchAsync(),
+    };
     return {
       activities: activities.map((a) => ({ ...activityView(a, lookup), plannedEvents: planned.get(a._id) || 0 })),
       categories,
+      places,
       canCreateActivity: groups.some((g) => g.edit),
     };
   },
@@ -734,6 +742,9 @@ Meteor.methods({
     return {
       adminish: who.adminish,
       groups,
+      // Every group, for the owner's other groups: one may not create
+      // activities for them, but sees that a group chosen elsewhere is one.
+      allGroups: await Groups.find({}, { fields: { name: 1 }, sort: { "name.sv": 1 } }).fetchAsync(),
       activities,
       categories: categories.map((c) => ({ _id: c._id, name: c.name })),
       workshops,

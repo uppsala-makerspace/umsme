@@ -125,6 +125,11 @@ plus stängt (behövs inte längre) och avslaget förslag.
   först områdena, sedan aktivitets- och funktionsgrupperna (en styrgrupp är sitt område) och
   Ingen grupp ännu. Ett område visar det dess grupper ansvarar för, en grupp det den ansvarar
   för. Valen kommer från `todo.choices`, så alla finns med även utan ärenden.
+  Aktivitetslistan har samma filter (`components/ListFilters/places.js`), där ingen grupp
+  heter Föreningen; dess plus fyller i den valda gruppen eller områdets styrgrupp.
+  Aktivitetsformulärets ägande grupp väljs i samma tre delar (`components/GroupSelect.jsx`):
+  Mina, Övriga och Föreningen. Bland övriga (och Föreningen för andra än styrelse och admin)
+  varnar det att man inte får skapa för gruppen, och Spara är låst tills man valt en egen.
 - Sektionen Att göra på verkstadens, intresseområdets, kursens och gruppsidan: två kort
   bredvid varandra, Öppna och Rutiner, med antalet där; varje kort öppnar listan filtrerad
   (`place` från `sectionView`): verkstadens och styrgruppens på området, en aktivitets- eller

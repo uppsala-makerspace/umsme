@@ -44,9 +44,12 @@ export default () => {
           setHasEvents(result.events.length > 0);
           setValues(activityValues(result.own));
         } else {
-          // Started from a group's page: that group owns it, if one may.
-          const from = loaded.groups.find((g) => g.edit && g._id === params.get("group"));
-          setValues(activityValues(null, { groupId: from?._id || (loaded.adminish ? "" : loaded.groups.find((g) => g.edit)?._id || "") }));
+          // Started from a group's page or a list filtered on one: that
+          // group, shown among the others with a warning when one may not
+          // create its activities; otherwise one's first own.
+          const asked = params.get("group");
+          const from = loaded.allGroups.some((g) => g._id === asked) ? asked : null;
+          setValues(activityValues(null, { groupId: from || (loaded.adminish ? "" : loaded.groups.find((g) => g.edit)?._id || "") }));
         }
       } catch (err) {
         setError(err.reason || err.message);

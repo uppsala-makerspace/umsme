@@ -22,6 +22,8 @@ export const hosts = [{ _id: "m1", name: "Alice Andersson" }, { _id: "m2", name:
 export const choices = {
   adminish: false,
   groups: [{ _id: "g1", name: { sv: "Styrgrupp Träverkstaden" }, edit: true, book: true }, { _id: "g2", name: { sv: "Lokalgruppen" }, edit: false, book: true }],
+  // Every group, for the owner's other groups.
+  allGroups: [{ _id: "g1", name: { sv: "Styrgrupp Träverkstaden" } }, { _id: "g2", name: { sv: "Lokalgruppen" } }, { _id: "g3", name: { sv: "Styrgrupp Keramik" } }],
   activities: [{ _id: "a1", name: intro.name, groupId: "g1", durationMinutes: 120 }, { _id: "a2", name: fika.name, groupId: "g2", durationMinutes: 180 }],
   categories: [{ _id: "c1", name: { sv: "Kurs och introduktion" } }, { _id: "c2", name: { sv: "Socialt" } }],
   workshops: [{ _id: "w1", name: { sv: "Träverkstaden" } }],

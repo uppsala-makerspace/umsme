@@ -5,11 +5,11 @@ import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
 import Input from "../../../components/Input";
 import { FilterButton, FilterSection, FilterDropdown, FilterChoice, filterSummary, toggled } from "../../../components/ListFilters";
+import { placeParts, placeOf, atPlace } from "../../../components/ListFilters/places";
 import { LEVELS } from "/imports/common/lib/todoRules";
 import TodoRow from "../components/TodoRow";
 import ViewSwitcher from "../components/ViewSwitcher";
 import NewTodoButton from "../components/NewTodoButton";
-import { localized } from "/imports/common/lib/groupRules";
 import { statusText, levelText, dayOf, dayHeading } from "../components/format";
 
 // The filters a view's list has: every view the area or group (one, `place`)
@@ -58,24 +58,9 @@ const TodoList = ({
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // One area or group: an area (workshop, area of interest or course) holds
-  // what its groups answer for, its steering group's and its activity
-  // groups'; a group (activity or function group) what it answers for;
-  // "none" the proposals of no group.
-  const byName = (list) => list.map((x) => ({ _id: x._id, label: localized(x.name, lang) || x._id }))
-    .sort((a, b) => a.label.localeCompare(b.label, lang));
-  const placeParts = [
-    { label: t("todoFilterAreas"), options: byName(places.areas).map((a) => ({ key: `area:${a._id}`, label: a.label })) },
-    {
-      label: t("todoFilterGroups"),
-      options: [...byName(places.groups).map((g) => ({ key: `group:${g._id}`, label: g.label })), { key: "none", label: t("todoNoGroup") }],
-    },
-  ];
-  const [placeKind, placeId] = (filters.place || "").split(":");
-  const atPlace = (row) => !filters.place
-    || (placeKind === "area" && row.workshopId === placeId)
-    || (placeKind === "group" && row.groupId === placeId)
-    || (placeKind === "none" && !row.groupId);
+  // One area or group (see places.js); no group is a proposal of none yet.
+  const parts = placeParts(places, { t, lang, none: t("todoNoGroup") });
+  const { kind: placeKind, id: placeId } = placeOf(filters.place);
   const levelOptions = LEVELS.map((key) => ({ key, label: levelText(t, key) }));
   const statusOptions = [...new Map(rows.map((r) => [r.status, statusText(t, r.status, r.kind)]))]
     .map(([key, label]) => ({ key, label }));
@@ -90,7 +75,7 @@ const TodoList = ({
   const filtered = !!active.place || [active.levels, active.statuses, active.kinds].some((list) => list.length > 0);
   const needle = search.trim().toLowerCase();
   const shown = rows.filter((r) => matchesSearch(r, needle)
-    && atPlace(r)
+    && atPlace(active.place, r)
     && (!active.levels.length || active.levels.includes(r.level))
     && (!active.statuses.length || active.statuses.includes(r.status))
     && (!active.kinds.length || active.kinds.includes(r.kind)));
@@ -116,8 +101,8 @@ const TodoList = ({
 
       {filtersOpen && (
         <FilterSection id="todo-filters" filtered={filtered} onClear={() => onFilter(EMPTY_FILTERS)}>
-          <FilterChoice id="todo-filter-place" label={t("todoFilterPlace")} all={t("filterAll")} value={active.place}
-            parts={placeParts} onChange={(place) => onFilter({ ...active, place })} />
+          <FilterChoice id="todo-filter-place" label={t("filterPlace")} all={t("filterAll")} value={active.place}
+            parts={parts} onChange={(place) => onFilter({ ...active, place })} />
           <FilterDropdown id="todo-filter-level" label={t("todoFilterLevel")} options={levelOptions} selected={active.levels}
             summary={filterSummary(levelOptions, active.levels, { none: t("filterAll") })} onToggle={(key) => set("levels", key)} />
           {view === "all" && (
@@ -182,8 +167,8 @@ TodoList.propTypes = {
   mayCreate: PropTypes.bool,
   // The one just written (`task-<id>` or `routine-<id>`), marked in the list.
   created: PropTypes.string,
-  // What the filter on area or group offers: the areas, and the activity
-  // and function groups (a steering group being its area).
+  // What the filter on area or group offers: the areas and the groups
+  // (with their type; see places.js).
   places: PropTypes.shape({ areas: PropTypes.array, groups: PropTypes.array }),
 };
 

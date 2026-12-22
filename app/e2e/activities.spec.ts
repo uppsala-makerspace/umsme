@@ -186,9 +186,10 @@ test.describe('Activities', () => {
     await expect(workshop.locator('option').first()).toHaveText(en.activityFieldFromGroup.replace('{{value}}', 'Ceramics workshop'));
   });
 
-  test('the activities say their workshop, and are filtered by it', async ({ page }) => {
+  test('the activities say their workshop, and are filtered by area or group', async ({ page }) => {
     await openAs(page, 'member', '/activities');
     const wheel = page.getByRole('link', { name: new RegExp(WHEEL) });
+    const glazing = page.getByRole('link', { name: /E2E glazing evening/ });
     await expect(wheel).toContainText('Ceramics workshop');
     // One at no workshop is the makerspace's.
     const makerspace = page.getByRole('main').getByText(new RegExp(`^${en.activityNoWorkshop} ·`));
@@ -196,20 +197,25 @@ test.describe('Activities', () => {
     const filterButton = page.getByRole('button', { name: /^Filter activities/ });
     await expect(filterButton).toHaveAttribute('aria-label', en.activitiesFilter);
     await filterButton.click();
-    await page.getByRole('button', { name: en.filterWorkshops, exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Ceramics workshop' }).check();
-    await expect(page).toHaveURL(/\?workshop=/);
+    const place = page.getByLabel(en.filterPlace);
+    // The area holds its steering group's and its activity groups' activities.
+    await place.selectOption({ label: 'Ceramics workshop' });
+    await expect(page).toHaveURL(/\?place=area/);
     await expect(wheel).toBeVisible();
+    await expect(glazing).toBeVisible();
     await expect(makerspace).toHaveCount(0);
     await expect(filterButton).toHaveAttribute('aria-label', en.activitiesFilterActive);
-    await page.getByRole('checkbox', { name: 'Ceramics workshop' }).uncheck();
-    await page.getByRole('checkbox', { name: en.activityNoWorkshop }).check();
+    // A group only its own; the steering group is offered as its area.
+    await expect(place.locator('option', { hasText: 'Ceramics steering group' })).toHaveCount(0);
+    await place.selectOption({ label: 'Glazing group' });
+    await expect(glazing).toBeVisible();
     await expect(wheel).toHaveCount(0);
+    await place.selectOption({ label: en.activityAssociation });
+    await expect(glazing).toHaveCount(0);
     // Back from an activity, the choice is still there.
-    await page.keyboard.press('Escape');
     await page.getByRole('main').getByRole('listitem').first().getByRole('link').click();
     await page.goBack();
-    await expect(page).toHaveURL(/\?workshop=none$/);
+    await expect(page).toHaveURL(/\?place=none$/);
     // The section may still be open from before.
     const section = page.getByRole('button', { name: /^Filter activities/ });
     if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click();
@@ -349,8 +355,24 @@ test.describe('Activities', () => {
     await page.getByRole('link', { name: /E2E edit aktivitet/ }).click();
     await page.getByRole('link', { name: en.edit }).click();
     const owner = page.getByLabel(en.activityFieldGroup);
-    await expect(owner.locator('option')).toHaveCount(2);
-    expect((await owner.locator('option').allTextContents()).sort()).toEqual([CERAMICS, 'Glazing group'].sort());
+    await expect(owner.locator('option:not([value=""])')).toHaveCount(2);
+    expect((await owner.locator('option:not([value=""])').allTextContents()).sort()).toEqual([CERAMICS, 'Glazing group'].sort());
+  });
+
+  test('a new activity from a list filtered on another group warns, and saves only for one of one\'s own', async ({ page }) => {
+    await openAs(page, 'steering', '/activities');
+    await page.getByRole('button', { name: /^Filter activities/ }).click();
+    await page.getByLabel(en.filterPlace).selectOption({ label: 'Premises group' });
+    await page.getByRole('link', { name: en.activityNew }).click();
+    await expect(page.getByRole('radio', { name: en.todoGroupKind_other })).toBeChecked();
+    await expect(page.getByLabel(en.activityFieldGroup).locator('option:checked')).toHaveText('Premises group');
+    await expect(page.getByRole('alert')).toHaveText(en.activityGroupOtherNew);
+    await expect(page.getByRole('button', { name: en.save })).toBeDisabled();
+    await page.getByRole('radio', { name: en.todoGroupKind_mine }).check();
+    await expect(page.getByRole('button', { name: en.save })).toBeDisabled();
+    await page.getByLabel(en.activityFieldGroup).selectOption({ label: CERAMICS });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: en.save })).toBeEnabled();
   });
 
   test('a member of the steering group gives an activity an image, and a new event one of its own', async ({ page }) => {

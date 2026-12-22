@@ -6,21 +6,20 @@ import { useSignedIn } from "../components/useSignedIn";
 import Activities from "./Activities.jsx";
 
 /**
- * /activities[?workshop=…&category=…]: the activities, their events being in
- * the calendar (/calendar). The workshops and categories chosen are in the
- * address, each a comma-separated list, so that going back from an activity
- * lands where one was.
+ * /activities[?place=…&category=…]: the activities, their events being in
+ * the calendar (/calendar). The area or group chosen (`area:…`, `group:…` or
+ * `none`) and the categories, a comma-separated list, are in the address, so
+ * that going back from an activity lands where one was.
  */
 export default () => {
   const { user, userId, loggingIn } = useSignedIn();
   const [params, setParams] = useSearchParams();
   const listOf = (name) => (params.get(name) || "").split(",").filter(Boolean);
   // A step in the address, not in the history: back leaves the page.
-  const filter = ({ workshops, categoryIds }) => setParams((current) => {
+  const filter = ({ place, categoryIds }) => setParams((current) => {
     const next = new URLSearchParams(current);
-    for (const [name, list] of [["workshop", workshops], ["category", categoryIds]]) {
-      if (list.length > 0) next.set(name, list.join(",")); else next.delete(name);
-    }
+    if (place) next.set("place", place); else next.delete("place");
+    if (categoryIds.length > 0) next.set("category", categoryIds.join(",")); else next.delete("category");
     return next;
   }, { replace: true });
   const [loading, setLoading] = useState(true);
@@ -39,7 +38,7 @@ export default () => {
 
   return (
     <Layout>
-      <Activities {...data} loading={loading} workshops={listOf("workshop")} categoryIds={listOf("category")} onFilter={filter} />
+      <Activities {...data} loading={loading} place={params.get("place") || ""} categoryIds={listOf("category")} onFilter={filter} />
     </Layout>
   );
 };

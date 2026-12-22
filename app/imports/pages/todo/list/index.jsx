@@ -62,8 +62,7 @@ export default () => {
     if (places.loaded) return;
     try {
       const { workshops, groups } = await Meteor.callAsync("todo.choices");
-      // A steering group is its area: the filter offers the area instead.
-      setPlaces({ loaded: true, areas: workshops, groups: groups.filter((g) => g.type !== "steering") });
+      setPlaces({ loaded: true, areas: workshops, groups });
     } catch (err) {
       // Without them the filter offers only all and no group.
       console.error("[todo] choices for the filter failed:", err);

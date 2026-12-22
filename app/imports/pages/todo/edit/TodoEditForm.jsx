@@ -10,7 +10,7 @@ import ImageCard from "../../activities/components/ImageCard";
 import { TextField, SelectField, CheckField, Field, Card, control } from "../../activities/components/fields";
 import { estimateText, levelText, fieldsText } from "../components/format";
 import { todoMissing } from "/imports/common/lib/todoValues";
-import GroupSelect from "./GroupSelect";
+import GroupSelect from "../../../components/GroupSelect";
 
 // What a new one may become, by whether one manages its group: published at
 // once (a task also taken by oneself), else proposed to the group; a draft
@@ -132,8 +132,14 @@ const TodoEditForm = ({
 
       <Card title={t("todoCardWhere")} kind={kind}>
         {!fromRoutine && (
-          <GroupSelect kind={kind} groups={choices.groups} value={values.groupId} isNew={isNew}
-            onChange={(id) => { onChange("contactMemberId", ""); onChange("groupId", id); }} onChoice={setGroupChoice} />
+          <GroupSelect id="todo-group" groups={choices.groups} value={values.groupId} isNew={isNew}
+            onChange={(id) => { onChange("contactMemberId", ""); onChange("groupId", id); }} onChoice={setGroupChoice}
+            texts={{
+              label: t("todoGroupLabel"), mine: t("todoGroupKind_mine"), other: t("todoGroupKind_other"),
+              unspecified: t("todoGroupKind_unspecified"), choose: t("todoChooseGroup"), noOwn: t("todoGroupNoOwn"),
+              mineHint: t("todoGroupManages"), memberOf: t("todoGroupMemberOf"), governs: t("todoGroupGoverns"),
+            }}
+            notes={{ other: { text: t(`todoGroupProposes_${kind}`) }, unspecified: { text: t(`todoGroupUnspecified_${kind}`) } }} />
         )}
         {groupId && (
           <p className={`text-xs text-gray-500 mb-4 ${fromRoutine ? "mt-0" : "-mt-3"}`}>

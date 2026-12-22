@@ -19,6 +19,8 @@ export default {
 };
 
 export const New = { args: { isNew: true, values: activityValues(null, { groupId: "g1" }) } };
+// From a list filtered on another's area: its group among the others, with a warning and no Save.
+export const NewOfAnotherGroup = { args: { isNew: true, values: activityValues(null, { groupId: "g3" }) } };
 export const Existing = { args: { isNew: false, values: activityValues(stored), hasEvents: false } };
 export const WithEvents = { args: { isNew: false, values: activityValues(stored), hasEvents: true } };
 export const Failed = { args: { isNew: true, values: activityValues(null), error: "An activity needs a Swedish name" } };

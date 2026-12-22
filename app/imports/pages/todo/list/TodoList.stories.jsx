@@ -19,7 +19,7 @@ export default {
     // What the filter on area or group offers: areas, then activity and function groups.
     places: {
       areas: [{ _id: "w1", name: { sv: "Träverkstaden" } }, { _id: "w2", name: { sv: "Keramik" } }, { _id: "w3", name: { sv: "Retrodatorer" } }],
-      groups: [{ _id: "g2", name: { sv: "Lokalgruppen" } }, { _id: "g5", name: { sv: "Laseransvariga" } }],
+      groups: [{ _id: "g2", name: { sv: "Lokalgruppen" }, type: "function" }, { _id: "g5", name: { sv: "Laseransvariga" }, type: "responsibility" }, { _id: "g1", name: { sv: "Styrgrupp Träverkstaden" }, type: "steering" }],
     },
   },
 };

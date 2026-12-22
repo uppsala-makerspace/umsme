@@ -7,15 +7,11 @@ import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
 import Input from "../../../components/Input";
 import {
-  ViewToggle, FilterButton, FilterSection, FilterDropdown, filterSummary, toggled,
+  ViewToggle, FilterButton, FilterSection, FilterDropdown, FilterChoice, filterSummary, toggled,
 } from "../../../components/ListFilters";
+import { placeParts, placeOf, atPlace } from "../../../components/ListFilters/places";
 import { localized } from "/imports/common/lib/groupRules";
 import { PlannedCount } from "../components/ActivityLinks";
-
-/** The filter's choice for activities shown at no workshop: the makerspace as a whole. */
-export const NO_WORKSHOP = "none";
-
-const workshopOf = (activity) => activity.workshopId || NO_WORKSHOP;
 
 // Remembered detailed/compact choice, as on the groups list.
 const COMPACT_KEY = "activitiesListCompact";
@@ -29,12 +25,13 @@ const matchesSearch = (activity, needle) => !needle || [
  * The activities, what the association usually does, each with the workshop
  * it is shown at ("Makerspace" for none), its category and group, and the
  * number of its planned events as on a workshop's page. A search box, a
- * detailed (with the image above) or compact list, and a filter section by
- * workshop (`workshops`: workshop ids and NO_WORKSHOP) and by category
- * (`categoryIds`), none chosen meaning all; `onFilter` gets both on a change.
- * A + to add an activity for those who may.
+ * detailed (with the image above) or compact list, and a filter section on
+ * one area or group (`place`, as for tasks and routines: see places.js; no
+ * group is the association's) and by category (`categoryIds`, none chosen
+ * meaning all); `onFilter` gets both on a change. A + to add an activity for
+ * those who may, of the group chosen (or the chosen area's steering group).
  */
-const Activities = ({ loading, activities, categories, canCreateActivity, workshops, categoryIds, onFilter }) => {
+const Activities = ({ loading, activities, categories, places, canCreateActivity, place, categoryIds, onFilter }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const [search, setSearch] = useState("");
@@ -57,20 +54,22 @@ const Activities = ({ loading, activities, categories, canCreateActivity, worksh
   }
 
   const workshopName = (activity) => (activity.workshopId ? localized(activity.workshopName, lang) : t("activityNoWorkshop"));
-  // The workshops the activities are at, the makerspace's last.
-  const workshopOptions = [...new Map(activities.map((a) => [workshopOf(a), workshopName(a)])).entries()]
-    .sort(([a, nameA], [b, nameB]) => (a === NO_WORKSHOP) - (b === NO_WORKSHOP) || nameA.localeCompare(nameB, lang))
-    .map(([key, label]) => ({ key, label }));
+  const parts = placeParts(places, { t, lang, none: t("activityAssociation") });
+  // A choice no longer offered (from an old address) is left out, rather than hiding all.
+  const activePlace = parts.some((p) => p.options.some((o) => o.key === place)) ? place : "";
   const categoryOptions = categories.map((c) => ({ key: c._id, label: localized(c.name, lang) }));
   // A choice no activity has any longer (from an old address) is left out, rather than hiding all.
-  const activeWorkshops = workshops.filter((id) => workshopOptions.some((o) => o.key === id));
   const activeCategories = categoryIds.filter((id) => categoryOptions.some((o) => o.key === id));
-  const filtered = activeWorkshops.length > 0 || activeCategories.length > 0;
+  const filtered = !!activePlace || activeCategories.length > 0;
 
   const needle = search.trim().toLowerCase();
   const shown = activities.filter((a) => matchesSearch(a, needle)
-    && (activeWorkshops.length === 0 || activeWorkshops.includes(workshopOf(a)))
+    && atPlace(activePlace, a)
     && (activeCategories.length === 0 || activeCategories.includes(a.categoryId)));
+
+  // A new one is the chosen group's, at a chosen area its steering group's.
+  const { kind, id } = placeOf(activePlace);
+  const newGroup = kind === "group" ? id : kind === "area" ? places.areas.find((a) => a._id === id)?.groupId : null;
 
   return (
     <MainContent>
@@ -90,7 +89,7 @@ const Activities = ({ loading, activities, categories, canCreateActivity, worksh
         />
         {canCreateActivity && (
           <Link
-            to="/activities/new"
+            to={newGroup ? `/activities/new?group=${encodeURIComponent(newGroup)}` : "/activities/new"}
             aria-label={t("activityNew")}
             title={t("activityNew")}
             className="flex-shrink-0 p-2.5 rounded border border-brand-green bg-brand-green text-white hover:opacity-90"
@@ -101,14 +100,14 @@ const Activities = ({ loading, activities, categories, canCreateActivity, worksh
       </div>
 
       {filtersOpen && (
-        <FilterSection id="activity-filters" filtered={filtered} onClear={() => onFilter({ workshops: [], categoryIds: [] })}>
-          <FilterDropdown
-            id="activity-filter-workshops"
-            label={t("filterWorkshops")}
-            summary={filterSummary(workshopOptions, activeWorkshops, { none: t("filterAll") })}
-            options={workshopOptions}
-            selected={activeWorkshops}
-            onToggle={(key) => onFilter({ workshops: toggled(activeWorkshops, key), categoryIds: activeCategories })}
+        <FilterSection id="activity-filters" filtered={filtered} onClear={() => onFilter({ place: "", categoryIds: [] })}>
+          <FilterChoice
+            id="activity-filter-place"
+            label={t("filterPlace")}
+            all={t("filterAll")}
+            value={activePlace}
+            parts={parts}
+            onChange={(next) => onFilter({ place: next, categoryIds: activeCategories })}
           />
           {categoryOptions.length > 0 && (
             <FilterDropdown
@@ -117,7 +116,7 @@ const Activities = ({ loading, activities, categories, canCreateActivity, worksh
               summary={filterSummary(categoryOptions, activeCategories, { none: t("filterAll") })}
               options={categoryOptions}
               selected={activeCategories}
-              onToggle={(key) => onFilter({ workshops: activeWorkshops, categoryIds: toggled(activeCategories, key) })}
+              onToggle={(key) => onFilter({ place: activePlace, categoryIds: toggled(activeCategories, key) })}
             />
           )}
         </FilterSection>
@@ -162,8 +161,11 @@ Activities.propTypes = {
   loading: PropTypes.bool,
   activities: PropTypes.array,
   categories: PropTypes.array,
+  // What the filter on area or group offers: the areas (with their steering
+  // group) and the groups (with their type).
+  places: PropTypes.shape({ areas: PropTypes.array, groups: PropTypes.array }),
   canCreateActivity: PropTypes.bool,
-  workshops: PropTypes.arrayOf(PropTypes.string),
+  place: PropTypes.string,
   categoryIds: PropTypes.arrayOf(PropTypes.string),
   onFilter: PropTypes.func,
 };
@@ -172,8 +174,9 @@ Activities.defaultProps = {
   loading: false,
   activities: [],
   categories: [],
+  places: { areas: [], groups: [] },
   canCreateActivity: false,
-  workshops: [],
+  place: "",
   categoryIds: [],
   onFilter: () => {},
 };
