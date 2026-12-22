@@ -23,12 +23,14 @@ const kindOf = (groupId, groups) => {
  * unspecified (none: the board assigns it); no others for one who manages
  * every group (board, admin). Chosen among the others or
  * unspecified, it says right below that it becomes a proposal and one waits
- * for the group's (or the board's) decision.
+ * for the group's (or the board's) decision. Required: unspecified is a
+ * choice, my or the other groups without a group chosen is not; `onChoice`
+ * tells the form which of the three is chosen.
  *
  * @param {{kind: 'task'|'routine', groups: Array<{_id, name, manages}>, value: string,
  *          isNew: boolean, onChange: (groupId: string) => void}} props
  */
-const GroupSelect = ({ kind, groups, value, isNew, onChange }) => {
+const GroupSelect = ({ kind, groups, value, isNew, onChange, onChoice }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
   const mine = groups.filter((g) => g.manages);
@@ -40,6 +42,7 @@ const GroupSelect = ({ kind, groups, value, isNew, onChange }) => {
     const known = kindOf(value, groups);
     if (known) setChoice(known);
   }, [value, groups]);
+  useEffect(() => { onChoice(choice); }, [choice]);
   const choose = (next) => {
     setChoice(next);
     if (next === "unspecified" || kindOf(value, groups) !== next) onChange("");
@@ -55,7 +58,7 @@ const GroupSelect = ({ kind, groups, value, isNew, onChange }) => {
 
   return (
     <fieldset className="border-0 p-0 m-0 mb-4">
-      <legend className="block mb-1 font-bold">{t("todoGroupLabel")}</legend>
+      <legend className="block mb-1 font-bold">{t("todoGroupLabel")} <span className="text-red-600" aria-hidden="true">*</span></legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2 mb-2">
         {kinds.map((option) => (
           <label key={option} className="flex items-center gap-2 cursor-pointer">
@@ -101,8 +104,9 @@ GroupSelect.propTypes = {
   value: PropTypes.string.isRequired,
   isNew: PropTypes.bool,
   onChange: PropTypes.func.isRequired,
+  onChoice: PropTypes.func,
 };
 
-GroupSelect.defaultProps = { isNew: false };
+GroupSelect.defaultProps = { isNew: false, onChoice: () => {} };
 
 export default GroupSelect;

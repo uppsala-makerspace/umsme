@@ -70,7 +70,12 @@ const TodoEditForm = ({
   const fromRoutine = !!inherited;
   const groupId = fromRoutine ? inherited.groupId : values.groupId;
   const manages = !!choices.groups.find((g) => g._id === groupId)?.manages;
-  const missing = todoMissing(values, inherited);
+  // Which of my groups, the others or unspecified the group is chosen among:
+  // among the first two a group must be chosen (unspecified is a choice).
+  const [groupChoice, setGroupChoice] = useState(null);
+  const groupUnchosen = !fromRoutine && groupChoice !== null && groupChoice !== "unspecified" && !values.groupId;
+  const found = todoMissing(values, inherited);
+  const missing = { ...found, save: [...(groupUnchosen ? ["groupId"] : []), ...found.save] };
   const modes = isNew ? MODES[kind][manages ? "manages" : "other"] : ["save"];
   const level = values.level || inherited?.level;
   // What must be filled in to save at all (saveMissing) is marked; on a task
@@ -132,7 +137,7 @@ const TodoEditForm = ({
       <Card title={t("todoCardWhere")} kind={kind}>
         {!fromRoutine && (
           <GroupSelect kind={kind} groups={choices.groups} value={values.groupId} isNew={isNew}
-            onChange={(id) => { onChange("contactMemberId", ""); onChange("groupId", id); }} />
+            onChange={(id) => { onChange("contactMemberId", ""); onChange("groupId", id); }} onChoice={setGroupChoice} />
         )}
         {/* Whom to ask is one of the group's, so right under it; only those
             who manage the group see its members and may name one. */}
