@@ -26,3 +26,16 @@ export const atWorkshopSelector = (groupWorkshops, workshopId) => ({
     { workshopId: { $in: [null, ''] }, groupId: { $in: groupsAtWorkshop(groupWorkshops, workshopId) } },
   ],
 });
+
+/**
+ * The lists' filter on area or group (`area:…` or `group:…`, see the app's
+ * ListFilters/places.js) that shows what a page shows: a workshop's page its
+ * area; a steering group's its area, the steering group being it; an
+ * activity or function group's the group. `groupWorkshops` when already loaded.
+ */
+export const placeFor = async ({ workshopId, groupId }, groupWorkshops) => {
+  if (workshopId) return `area:${workshopId}`;
+  const group = await Groups.findOneAsync(groupId, { fields: { type: 1 } });
+  const area = group?.type === 'steering' ? (groupWorkshops || await loadGroupWorkshops())[groupId] : null;
+  return area ? `area:${area}` : `group:${groupId}`;
+};

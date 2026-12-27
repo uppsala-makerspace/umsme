@@ -12,9 +12,9 @@ import TodoList, { EMPTY_FILTERS } from "./TodoList.jsx";
 // The filters in the address, so that going back from a task lands where one
 // was: the area or group (`area:…`, `group:…` or `none`), and the others
 // each a comma-separated list.
-const PARAMS = { levels: "level", statuses: "status", kinds: "kind" };
+const PARAMS = { levels: "level", statuses: "status" };
 
-/** /todo/list/:view[?place=…&level=…&status=…&kind=…]: one view of Att göra. */
+/** /todo/list/:view[?place=…&level=…&status=…]: one view of Att göra. */
 export default () => {
   const { view } = useParams();
   const { t } = useTranslation();

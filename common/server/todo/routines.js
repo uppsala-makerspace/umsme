@@ -5,7 +5,7 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
-  routineActions, saveMissing, publishMissing, hasOwnFields, SHARED_FIELDS, ACTIVE_TASK_STATUSES,
+  routineActions, saveMissing, publishMissing, ACTIVE_TASK_STATUSES,
 } from '/imports/common/lib/todoRules';
 import { todoChanges, changedFields, contactAllowed } from './fields';
 import { manages, meets } from './access';
@@ -30,42 +30,48 @@ export const getRoutine = async (routineId) => {
 };
 
 /**
- * Where the routine itself stands, from one read of its tasks under way:
- * `locked` when one is taken or waits for confirmation, so that it can not be
- * taken again, and `posted`, the task open for anyone posted (Lägg ut) as the
- * routine is, which Ta and Gjort on the routine then take. A task its group
- * posted with fields of its own is another thing to do and counts for
- * neither. A routine not published has neither.
+ * Where routines stand, from one read of their tasks: for each, the task of
+ * it posted (open) or being worked on (taken, or waiting to be confirmed),
+ * the one worked on first, else the oldest, with its step; one then takes or
+ * does that task, not the routine, however it has been edited since. A
+ * routine not published has none.
  *
- * @returns {Promise<{locked: boolean, posted: object|null}>}
+ * @returns {Promise<Map<string, {taskId: string, status: string}>>} by routine id
  */
-export const routineState = async (routine) => {
-  if (routine.status !== 'published') return { locked: false, posted: null };
-  const fields = Object.fromEntries(['status', 'createdAt', ...SHARED_FIELDS].map((f) => [f, 1]));
-  const own = (await Tasks.find(
-    { routineId: routine._id, status: { $in: ['open', ...ACTIVE_TASK_STATUSES] } },
+export const underwayOf = async (routines) => {
+  const ids = routines.filter((r) => r.status === 'published').map((r) => r._id);
+  const underway = new Map();
+  if (!ids.length) return underway;
+  const fields = { routineId: 1, status: 1 };
+  const tasks = await Tasks.find(
+    { routineId: { $in: ids }, status: { $in: ['open', ...ACTIVE_TASK_STATUSES] } },
     { sort: { createdAt: 1, _id: 1 }, fields },
-  ).fetchAsync()).filter((task) => !hasOwnFields(task));
-  return {
-    locked: own.some((task) => ACTIVE_TASK_STATUSES.includes(task.status)),
-    posted: own.find((task) => task.status === 'open') || null,
-  };
+  ).fetchAsync();
+  for (const task of tasks) {
+    const before = underway.get(task.routineId);
+    if (!before || (!ACTIVE_TASK_STATUSES.includes(before.status) && ACTIVE_TASK_STATUSES.includes(task.status))) {
+      underway.set(task.routineId, { taskId: task._id, status: task.status });
+    }
+  }
+  return underway;
 };
 
-/** Whether the routine itself is being worked on (routineState). */
-export const routineLocked = async (routineId) => (await routineState(await getRoutine(routineId))).locked;
+/** Where one routine stands (underwayOf). */
+export const routineState = async (routine) => ({ underway: (await underwayOf([routine])).get(routine._id) || null });
+
+/** The routine's task under way, if any (routineState). */
+export const routineUnderway = async (routineId) => (await routineState(await getRoutine(routineId))).underway;
 
 /** What the actor may do with a routine now; `state` when already read (routineState). */
 export const actionsOnRoutine = async (routine, actor, state) => {
-  const { locked, posted } = state || await routineState(routine);
+  const { underway } = state || await routineState(routine);
   return routineActions(routine, {
     memberId: actor.memberId,
     isAdminish: actor.isAdminish,
     active: actor.active,
     manages: await manages(actor, routine.groupId),
     meets: meets(actor, routine),
-    locked,
-    posted: !!posted,
+    underway: !!underway,
     full: actor.full,
   });
 };

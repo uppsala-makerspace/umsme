@@ -8,27 +8,27 @@ export default {
 
 export const ToConfirm = { args: { data: taskPage } };
 export const Routine = { args: { data: routinePage } };
-export const RoutineLocked = {
+// A task of it taken: the page says so and points to it, no Ta or Gjort.
+export const RoutineTaken = {
   args: {
     data: {
       ...routinePage,
-      locked: true,
-      actions: ["done"],
+      actions: [],
+      underway: { taskId: "t4", status: "inProgress" },
       tasks: {
-        rows: [
-          { taskId: "t1", status: "open", byName: "Bo Bas", at: new Date(Date.now() - 3 * 3600000) },
-          { taskId: "t4", status: "inProgress", byName: "Maja Medlem", at: new Date(Date.now() - 1800000) },
-        ],
+        rows: [{ taskId: "t4", status: "inProgress", byName: "Maja Medlem", at: new Date(Date.now() - 1800000) }],
         more: false,
       },
     },
   },
 };
+// A task of it posted: the same, the task being what one takes or does.
 export const RoutinePosted = {
   args: {
     data: {
       ...routinePage,
-      actions: ["done", "take"],
+      actions: [],
+      underway: { taskId: "t1", status: "open" },
       tasks: { rows: [{ taskId: "t1", status: "open", byName: "Maja Medlem", at: new Date() }], more: false },
       log: [...routinePage.log],
     },

@@ -24,6 +24,15 @@ export const lens = row({
   _id: "r2", kind: "routine", status: "published", name: "Rengöra laserns lins och speglar", estimate: "30m", level: "experienced",
   resultPhoto: "required", requiredCertificateName: { sv: "Laserskärare" }, ...wood, actions: [],
 });
+// Routines with a task under way: the row says where it is instead of a button.
+export const paperPosted = row({
+  _id: "r5", kind: "routine", status: "published", name: "Fylla på papper på toaletterna", estimate: "5m", level: "anyone", ...premises,
+  actions: [], underway: { taskId: "t13", status: "open" },
+});
+export const sandpaperTaken = row({
+  _id: "r3", kind: "routine", status: "published", name: "Inventera slippapper", estimate: "30m", level: "experienced", confirmation: "after", ...wood,
+  actions: [], underway: { taskId: "t4", status: "inProgress" },
+});
 export const shelf = row({ _id: "t3", kind: "task", status: "inProgress", name: "Bygga ny hylla", estimate: "days", level: "own", takenByName: "Erik Ek", ...wood });
 export const mineTaken = row({ _id: "t4", kind: "task", status: "inProgress", routineId: "r3", name: "Inventera slippapper", estimate: "30m", level: "experienced", takenByName: "Maja Medlem", ...wood, actions: ["complete", "release", "comment"] });
 export const waiting = row({
@@ -72,7 +81,7 @@ export const routinePage = {
   createdByName: "Lena Lokal",
   imageUrl: "https://placehold.co/600x300?text=Soprummet",
   actions: ["done", "take", "post"],
-  locked: false,
+  underway: null,
   tasks: {
     rows: [
       { taskId: "t11", status: "inProgress", byName: "Maja Medlem", at: daysAgo(0, 11) },

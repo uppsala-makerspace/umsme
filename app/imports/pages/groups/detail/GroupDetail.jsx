@@ -18,7 +18,6 @@ import GroupTypeTag from "../../../components/GroupTypeTag";
 import SpaceMapSection from "../../../components/SpaceMapSection";
 import { localized } from "/imports/common/lib/groupRules";
 import { getSlackChannelUrl } from "/imports/utils/slack";
-import ActivityLinks from "../../activities/components/ActivityLinks";
 
 const GroupDetail = ({
   loading,
@@ -34,8 +33,8 @@ const GroupDetail = ({
   onLookupMember,
   onAddMember,
   onRemoveMember,
-  // Its section Att göra (pages/todo/section), under its activities.
-  todo = null,
+  // Its events, activities, open tasks and routines (pages/areaCards).
+  cards = null,
 }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
@@ -91,8 +90,6 @@ const GroupDetail = ({
     canApprove,
     pendingRequests,
     expenseAccounts = [],
-    activities = [],
-    canCreateActivity = false,
     mapView,
   } = data;
 
@@ -560,9 +557,7 @@ const GroupDetail = ({
         </section>
       )}
 
-      <ActivityLinks activities={activities} always addTo={canCreateActivity ? group._id : undefined} />
-
-      {todo}
+      {cards}
 
       {/* The group's expense accounts (members only) — each links to an
           overview of everything booked on that account. */}
@@ -591,7 +586,7 @@ const GroupDetail = ({
 };
 
 GroupDetail.propTypes = {
-  todo: PropTypes.node,
+  cards: PropTypes.node,
   loading: PropTypes.bool,
   error: PropTypes.string,
   actionError: PropTypes.string,

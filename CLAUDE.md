@@ -112,8 +112,8 @@ for a function group; there is no workshop field of its own.
   also the steering group above it, and board/admin) publish, approve,
   confirm and close its routines and tasks.
 - The app: methods `todo.*` in `app/server/methods/todo.js`, pages in
-  `app/imports/pages/todo/`, and the section on workshop, area-of-interest
-  and group pages (`pages/todo/section`).
+  `app/imports/pages/todo/`, and the cards on workshop, area-of-interest
+  and group pages (`pages/areaCards`, with the events' and activities').
 - Admin: `admin/server/methods/todo.js` and `admin/imports/ui/todo/`
   (Routines and Tasks under Operation). There the actor has `full`: board and
   admin may change a routine or task in any step and publish someone else's

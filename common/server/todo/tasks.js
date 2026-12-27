@@ -151,34 +151,26 @@ export const createTask = async (fields, { mode }, actor) => {
 /**
  * Make a task of a published routine: take it (Ta), report it done at once
  * (Gjort), or post it open for anyone (Lägg ut), which any active member may
- * who sees it is needed, with a comment on why; only its group may give the
- * posted task `fields` of its own over the routine's. Taken or done while a
- * task of it is posted, it is that task that is taken or done.
+ * who sees it is needed, with a comment on why. The task takes every field
+ * from the routine; those who manage its group may edit it afterwards. None
+ * of them while a task of it is under way (routineState): one acts on that
+ * task.
  *
- * @param {{mode: 'take'|'done'|'post', fields?: object, at?: Date, comment?: string,
+ * @param {{mode: 'take'|'done'|'post', at?: Date, comment?: string,
  *          image?: {imageBase64: string, mimeType: string}}} args
  * @returns {Promise<string>} the task's id
  */
-export const taskFromRoutine = async (routineId, { mode, fields = {}, ...payload }, actor) => {
+export const taskFromRoutine = async (routineId, { mode, ...payload }, actor) => {
   const routine = await getRoutine(routineId);
   const action = { take: 'take', done: 'done', post: 'post' }[mode];
   if (!action) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
-  const state = await routineState(routine);
-  if (!(await actionsOnRoutine(routine, actor, state)).includes(action)) refuse();
-  if (mode === 'post' && Object.keys(fields).length && !(await manages(actor, routine.groupId))) {
-    refuse('Only its group may change what is posted');
-  }
-  if (mode !== 'post') {
-    const { posted } = state;
-    if (posted) {
-      await actOnTask(posted._id, action, payload, actor);
-      return posted._id;
-    }
-  }
+  // Under way, the task is what one takes or does: say so, for a page
+  // shown before it was posted or taken, to show it as it now is.
+  const { underway } = await routineState(routine);
+  if (underway) throw new Meteor.Error('underway', 'A task of the routine is under way', { taskId: underway.taskId });
+  if (!(await actionsOnRoutine(routine, actor, { underway })).includes(action)) refuse();
   const now = new Date();
-  const own = mode === 'post' ? (await todoChanges(fields, { inherit: true })).$set : {};
   const base = {
-    ...own,
     routineId,
     ...(routine.groupId ? { groupId: routine.groupId } : {}),
     createdByMemberId: actor.memberId,
@@ -187,8 +179,6 @@ export const taskFromRoutine = async (routineId, { mode, fields = {}, ...payload
     statusChangedAt: now,
   };
   if (mode === 'post') {
-    const resolved = resolveTask(own, routine);
-    await checkContact(resolved, actor, routine);
     const taskId = await Tasks.insertAsync({ ...base, status: 'open' });
     await addLog({ taskId }, { type: 'published', memberId: actor.memberId, to: 'open', at: now, comment: payload.comment });
     return taskId;

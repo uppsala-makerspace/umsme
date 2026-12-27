@@ -24,12 +24,12 @@ const MODE_LABELS = {
   save: "save", draft: "todoSaveDraft", propose: "todoAction_propose", post: "todoAction_publish", publish: "todoAction_publish", self: "todoAction_doSelf",
 };
 
-/** The steps (checklist), one field each, added and removed; `required` marks them so. */
-const Steps = ({ steps, onChange, inheritedCount, required }) => {
+/** The steps (checklist), one field each, added and removed; never required. */
+const Steps = ({ steps, onChange, inheritedCount }) => {
   const { t } = useTranslation();
   const set = (i, value) => onChange(steps.map((s, j) => (j === i ? value : s)));
   return (
-    <Field id="todo-step-0" label={t("todoChecklistLabel")} required={required}
+    <Field id="todo-step-0" label={t("todoChecklistLabel")}
       hint={inheritedCount && !steps.some((s) => s.trim()) ? t("todoInheritedSteps", { count: inheritedCount }) : t("todoChecklistHint")}>
       <ol className="list-none m-0 p-0">
         {steps.map((step, i) => (
@@ -123,9 +123,7 @@ const TodoEditForm = ({
         </div>
         <TextField id="todo-instruction" label={t("todoInstructionLabel")} required={required} hint={t("todoInstructionHint")} multiline
           value={values.instruction} onChange={set("instruction")} maxLength={5000} placeholder={placeholder("instruction")} />
-        {/* Steps are needed to publish for beginners (publishMissing). */}
-        <Steps steps={values.checklist} onChange={set("checklist")} inheritedCount={inherited?.checklist?.length || 0}
-          required={required && level === "anyone"} />
+        <Steps steps={values.checklist} onChange={set("checklist")} inheritedCount={inherited?.checklist?.length || 0} />
         <TextField id="todo-doneMeans" label={t("todoDoneMeansLabel")} hint={t("todoDoneMeansHint")} multiline rows={3}
           value={values.doneMeans} onChange={set("doneMeans")} maxLength={2000} placeholder={placeholder("doneMeans")} />
       </Card>

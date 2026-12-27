@@ -146,50 +146,33 @@ test.describe('Activities', () => {
     await expect(page.getByRole('heading', { name: WHEEL })).toBeVisible();
   });
 
-  test('the workshop shows its calendar and its activities as tabs; the group links to them', async ({ page }) => {
+  test("the workshop's cards lead to its events and its activities, filtered on it", async ({ page }) => {
     await openAs(page, 'member', '/workshops');
     await page.getByRole('link', { name: /Ceramics workshop/ }).first().click();
-    // The calendar's tab first: the events to come (other tests add some, so
-    // which five come first varies), not the activities.
-    const calendar = page.locator('section', { has: page.getByRole('button', { name: en.navCalendar, exact: true }) });
-    await expect(calendar.getByRole('list').first().getByRole('listitem').first()).toBeVisible();
-    // With the number of its planned events: other tests may add some.
-    const activity = page.getByRole('link', { name: new RegExp(`${WHEEL} \\d+ planned events?`) });
-    await expect(activity).toHaveCount(0);
-    await calendar.getByRole('button', { name: /^Activities \(\d+\)$/ }).click();
-    await expect(page).toHaveURL(/\?tab=activities$/);
-    await expect(activity).toBeVisible();
-    await calendar.getByRole('button', { name: en.navCalendar, exact: true }).click();
-    await expect(activity).toHaveCount(0);
-    await calendar.getByRole('button', { name: /^Activities/ }).click();
-    await activity.click();
-    await expect(page.getByRole('heading', { name: WHEEL })).toBeVisible();
-    // Back from the activity, on the activities' tab.
+    const eventsCard = page.getByRole('link', { name: new RegExp(`\\d+.*${en.areaCardEvents} ${en.areaCardEventsHint}`) });
+    const activitiesCard = page.getByRole('link', { name: new RegExp(`^\\d+ ${en.activities} ${en.areaCardActivitiesHint}$`) });
+    await eventsCard.click();
+    await expect(page).toHaveURL(/\/calendar\?place=area/);
+    await expect(page.getByRole('link', { name: new RegExp(WHEEL) }).first()).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(/\?tab=activities$/);
-    await expect(activity).toBeVisible();
-    await activity.click();
+    await activitiesCard.click();
+    await expect(page).toHaveURL(/\/activities\?place=area/);
+    await page.getByRole('link', { name: new RegExp(`^${WHEEL} `) }).click();
+    await expect(page.getByRole('heading', { name: WHEEL })).toBeVisible();
+    // Its steering group's page leads to the same, the steering group being the area.
     await page.getByRole('link', { name: CERAMICS, exact: true }).click();
+    await page.getByRole('link', { name: new RegExp(`^\\d+ ${en.activities} ${en.areaCardActivitiesHint}$`) }).click();
+    await expect(page).toHaveURL(/\/activities\?place=area/);
     await expect(page.getByRole('link', { name: new RegExp(WHEEL) })).toBeVisible();
-  });
-
-  test('the workshop shows five events to come, and loads more', async ({ page }) => {
-    await openAs(page, 'member', '/workshops');
-    await page.getByRole('link', { name: /Ceramics workshop/ }).first().click();
-    const calendar = page.locator('section', { has: page.getByRole('button', { name: en.navCalendar, exact: true }) });
-    const events = calendar.getByRole('list').first().getByRole('listitem');
-    await expect(events).toHaveCount(5);
-    await calendar.getByRole('button', { name: en.eventsLoadMore }).click();
-    await expect.poll(() => events.count()).toBeGreaterThan(5);
   });
 
   test("an activity group's activity that names no workshop is at its steering group's", async ({ page }) => {
     const GLAZING = 'E2E glazing evening';
     await openAs(page, 'steering', '/workshops');
     await page.getByRole('link', { name: /Ceramics workshop/ }).first().click();
-    // Among its activities (its event is too far ahead for the workshop's calendar).
-    await page.getByRole('button', { name: /^Activities \(\d+\)$/ }).click();
-    await page.getByRole('link', { name: new RegExp(`${GLAZING} \\d+ planned events?`) }).click();
+    // Among the activities at the workshop.
+    await page.getByRole('link', { name: new RegExp(`^\\d+ ${en.activities} ${en.areaCardActivitiesHint}$`) }).click();
+    await page.getByRole('link', { name: new RegExp(`^${GLAZING} `) }).click();
     await expect(page.getByRole('heading', { name: GLAZING })).toBeVisible();
     // What it belongs to, in a card of its own.
     await expect(page.getByRole('heading', { name: en.activityBelongsTo })).toBeVisible();
@@ -348,8 +331,10 @@ test.describe('Activities', () => {
   test('a member of the steering group creates an activity from an activity group below it', async ({ page }) => {
     await openAs(page, 'steering', '/groups');
     await page.getByRole('link', { name: /Glazing group/ }).first().click();
-    await expect(page.getByRole('heading', { name: en.activities })).toBeVisible();
-    await page.getByRole('link', { name: `+ ${en.activityNew}` }).click();
+    // Its activities' card, then the list's +.
+    await page.getByRole('link', { name: new RegExp(`^\\d+ ${en.activities} ${en.areaCardActivitiesHint}$`) }).click();
+    await expect(page).toHaveURL(/\/activities\?place=group/);
+    await page.getByRole('link', { name: en.activityNew }).click();
     await expect(page.getByLabel(en.activityFieldGroup).locator('option:checked')).toHaveText('Glazing group');
     await page.getByLabel(en.activityFieldNameSv).fill('E2E glasyrkurs');
     await page.getByRole('button', { name: en.save }).click();
@@ -360,8 +345,10 @@ test.describe('Activities', () => {
   test('a member of an activity group does not create its activities', async ({ page }) => {
     await openAs(page, 'discounted', '/groups');
     await page.getByRole('link', { name: /Glazing group/ }).first().click();
-    await expect(page.getByRole('heading', { name: en.activities })).toBeVisible();
-    await expect(page.getByRole('link', { name: `+ ${en.activityNew}` })).toHaveCount(0);
+    await page.getByRole('link', { name: new RegExp(`^\\d+ ${en.activities} ${en.areaCardActivitiesHint}$`) }).click();
+    await expect(page).toHaveURL(/\/activities\?place=group/);
+    await expect(page.getByRole('searchbox')).toBeVisible();
+    await expect(page.getByRole('link', { name: en.activityNew })).toHaveCount(0);
   });
 
   test('an activity may keep its events to those who may change it', async ({ page }) => {

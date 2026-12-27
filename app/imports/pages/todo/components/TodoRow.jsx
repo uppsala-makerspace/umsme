@@ -79,8 +79,26 @@ export const RowButton = ({ row, busy, onAction }) => {
 RowButton.propTypes = { row: PropTypes.object.isRequired, busy: PropTypes.bool, onAction: PropTypes.func.isRequired };
 
 /**
+ * Where a routine's task under way is (`underway`: posted, taken or waiting
+ * to be confirmed), in place of the row's button: one takes or does that
+ * task, not the routine. A link to it.
+ */
+export const UnderwayLink = ({ underway, className = "" }) => {
+  const { t } = useTranslation();
+  return (
+    <Link to={itemPath({ kind: "task", _id: underway.taskId })}
+      className={`flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full border border-gray-400 text-gray-700 no-underline whitespace-nowrap hover:bg-gray-50 ${className}`}>
+      {t(`todoUnderwayPill_${underway.status}`)}&nbsp;→
+    </Link>
+  );
+};
+
+UnderwayLink.propTypes = { underway: PropTypes.shape({ taskId: PropTypes.string, status: PropTypes.string }).isRequired, className: PropTypes.string };
+
+/**
  * One routine or task in a list: its name and badges, where, how long and
- * which level, or who has it or did it, and the one handling the row offers.
+ * which level, or who has it or did it, and the one handling the row offers
+ * (for a routine with a task under way, where that task is instead).
  * `highlight`, the one just written, is framed in green and scrolled to.
  */
 // The steps a row names before its other words, those that ask something in yellow.
@@ -125,7 +143,9 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
           </span>
         )}
       </Link>
-      <RowButton row={row} busy={busy} onAction={onAction} />
+      {row.underway
+        ? <UnderwayLink underway={row.underway} />
+        : <RowButton row={row} busy={busy} onAction={onAction} />}
     </li>
   );
 };

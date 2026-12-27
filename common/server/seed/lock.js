@@ -22,6 +22,8 @@ export const makeFakeLock = async (entries, { now }) => {
   const log = [];
   for (const [i, { member: { _id }, end = 'lab', admin = false, account = true, visits = [] }] of entries.entries()) {
     const member = await Members.findOneAsync(_id);
+    // The lock knows one by email: one without has no account to give.
+    if (!member.email) throw new Error(`makeFakeLock: member ${_id} has no email`);
     const username = member.email;
     await Members.updateAsync(_id, { $set: { lock: username } });
     if (!account) continue;

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import TodoList, { EMPTY_FILTERS } from "./TodoList";
 import {
-  sawdust, sandpaper, trash, lens, shelf, mineTaken, waiting, proposal, draft, doneToday, doneYesterday, doneEarlier,
+  sawdust, sandpaper, trash, lens, paperPosted, sandpaperTaken, shelf, mineTaken, waiting, proposal, draft, doneToday, doneYesterday, doneEarlier,
 } from "../components/fixtures";
 
 const Filtered = (props) => {
@@ -24,9 +24,9 @@ export default {
   },
 };
 
-export const All = { args: { view: "all", rows: [sawdust, sandpaper, trash, lens, shelf, waiting, proposal, doneToday] } };
+export const All = { args: { view: "all", rows: [sawdust, sandpaper, trash, lens, shelf, waiting, proposal] } };
 export const Open = { args: { view: "open", mayCreate: true, rows: [sawdust, sandpaper], notice: "Tömma spånsugen ligger nu under Mina." } };
-export const Routines = { args: { view: "routines", mayCreate: true, rows: [trash, lens] } };
+export const Routines = { args: { view: "routines", mayCreate: true, rows: [trash, lens, paperPosted, sandpaperTaken] } };
 export const Mine = { args: { view: "mine", rows: [mineTaken, waiting, proposal, draft, doneToday] } };
 export const JustWritten = { args: { view: "mine", rows: [mineTaken, waiting, proposal, draft, doneToday], created: "task-t7", notice: "Sparat. Det nya är markerat i listan." } };
 export const Done = { args: { view: "done", rows: [doneToday, doneYesterday, doneEarlier], more: true } };

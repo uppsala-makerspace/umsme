@@ -24,8 +24,7 @@ import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS } from '/imports/common
 import { todoMissing } from '/imports/common/lib/todoValues';
 import {
   STATUS_LABELS, STATUS_COLORS, ESTIMATE_LABELS, LEVEL_LABELS, CONFIRMATION_LABELS, RESULT_PHOTO_LABELS,
-  LOG_LABELS, ACTION_LABELS, ACTION_ORDER, NEEDS_COMMENT, NEEDS_GROUP, FIELD_LABELS,
-} from './labels';
+  LOG_LABELS, ACTION_LABELS, ACTION_ORDER, NEEDS_COMMENT, NEEDS_GROUP, FIELD_LABELS, UNDERWAY_LABELS } from './labels';
 import { listPath, todoPath, taskPath } from './paths';
 
 const NOUN = { routine: 'routine', task: 'task' };
@@ -217,7 +216,7 @@ export const TodoForm = ({
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <Choice label="Estimate" field="estimate" options={ESTIMATES} labels={ESTIMATE_LABELS} values={values} onChange={onChange} inherited={inherited} empty="(Choose)" />
             <Choice label="Level" field="level" options={LEVELS} labels={LEVEL_LABELS} values={values} onChange={onChange} inherited={inherited} empty="(Choose)"
-              helperText="Who it suits. Beginner needs steps to publish." />
+              helperText="Who it suits." />
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <Choice label="Confirmation" field="confirmation" options={CONFIRMATIONS} labels={CONFIRMATION_LABELS} values={values} onChange={onChange} inherited={inherited} />
@@ -274,7 +273,12 @@ export const TodoForm = ({
           Of the routine <Link href={todoPath('routine', routine._id)}>{routine.name}</Link>: what it leaves empty is the routine's.
         </Typography>
       )}
-      {routines && detail?.locked && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>A task of it is being worked on, so it can not be taken until that is done.</Typography>}
+      {routines && detail?.underway && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {UNDERWAY_LABELS[detail.underway.status]}:
+          {' '}members take or do that task, not the routine, until it is done.
+        </Typography>
+      )}
       {handlings.length > 0 && (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2, mt: 1 }}>
           {handlings.map((a) => (

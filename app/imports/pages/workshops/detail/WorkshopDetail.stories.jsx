@@ -1,3 +1,5 @@
+import React from "react";
+import AreaCards from "../../areaCards/AreaCards";
 import WorkshopDetail from "./WorkshopDetail";
 
 const sampleData = {
@@ -27,14 +29,6 @@ const sampleData = {
   ],
   relatedGroups: [
     { _id: "grp4", name: { sv: "IT-gruppen", en: "IT group" }, type: "function", memberCount: 7, myState: null },
-  ],
-  upcomingEvents: [
-    { _id: "e1", name: { sv: "Introduktion träverkstaden" }, start: new Date(2026, 10, 19, 18), end: new Date(2026, 10, 19, 20),
-      status: "confirmed", registration: "required", seatsLeft: 2, spaceName: { sv: "Träverkstaden" } },
-  ],
-  activities: [
-    { _id: "a1", name: { sv: "Introduktion träverkstaden" }, plannedEvents: 3 },
-    { _id: "a2", name: { sv: "Svarvkurs" }, plannedEvents: 0 },
   ],
   certificates: [
     { _id: "cert1", name: { sv: "Bandsåg", en: "Band saw" } },
@@ -187,15 +181,10 @@ export const Error = {
   },
 };
 
-// Activities, but none of them planned: the calendar says so, its activities still to unfold.
-export const NoPlannedEvents = { args: { ...Default.args, data: { ...sampleData, upcomingEvents: [] } } };
-
-
-// More events to come than shown: five, and Load more events under them.
-const fiveEvents = [0, 1, 2, 3, 4].map((i) => ({
-  ...sampleData.upcomingEvents[0], _id: `e${i + 1}`,
-  start: new Date(2026, 10, 19 + 7 * i, 18), end: new Date(2026, 10, 19 + 7 * i, 20),
-}));
-export const MoreEvents = {
-  args: { ...Default.args, data: { ...sampleData, upcomingEvents: fiveEvents, upcomingEventsMore: true }, onLoadMore: () => {} },
+// With its cards: events, activities, open tasks and routines.
+export const WithCards = {
+  args: {
+    ...Default.args,
+    cards: <AreaCards activities={{ events: 4, mine: 1, activities: 2, place: "area:ws1" }} todo={{ open: 3, routines: 2, place: "area:ws1" }} />,
+  },
 };

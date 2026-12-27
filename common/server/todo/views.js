@@ -3,14 +3,14 @@ import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
 import { Groups } from '/imports/common/collections/groups';
 import { Workshops } from '/imports/common/collections/workshops';
-import { loadGroupWorkshops } from '/imports/common/server/activities/groupWorkshops';
+import { loadGroupWorkshops, placeFor } from '/imports/common/server/activities/groupWorkshops';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Members } from '/imports/common/collections/members';
 import { Certificates } from '/imports/common/collections/certificates';
 import { resolveTask, whyNot, LEVELS, VIEWS, ACTIVE_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
 import { manages, meets, managedGroupIds } from './access';
 import { actionsOnTask, getTask } from './tasks';
-import { actionsOnRoutine, getRoutine, routineState } from './routines';
+import { actionsOnRoutine, getRoutine, routineState, underwayOf } from './routines';
 import { logOf } from './log';
 import { todoImageUrl } from './images';
 
@@ -79,7 +79,7 @@ const namesFor = async (items, groupWorkshops) => ({
 });
 
 /** An item as a row of the list: what it is, where, and what one may do with it. */
-const rowOf = (item, kind, lookup, actions) => ({
+const rowOf = (item, kind, lookup, actions, underway = null) => ({
   _id: item._id,
   kind,
   status: item.status,
@@ -104,6 +104,8 @@ const rowOf = (item, kind, lookup, actions) => ({
   createdByMemberId: item.createdByMemberId || null,
   selfAssign: !!item.selfAssign,
   statusChangedAt: item.statusChangedAt || null,
+  // A routine's task under way ({taskId, status}): where one acts instead.
+  underway,
   actions,
 });
 
@@ -129,7 +131,8 @@ const selectorsOf = async (view, actor, { since } = {}) => {
   switch (view) {
     case 'all':
       return {
-        tasks: { status: { $in: ['proposed', 'open', 'inProgress', 'toConfirm', 'done'] } },
+        // Done ones are under Klara, not here.
+        tasks: { status: { $in: ['proposed', 'open', 'inProgress', 'toConfirm'] } },
         routines: { status: { $in: ['proposed', 'published'] } },
       };
     case 'proposed':
@@ -166,17 +169,22 @@ const selectorsOf = async (view, actor, { since } = {}) => {
 
 /**
  * Items of a view, resolved and filtered, without their rows: for the list
- * and for counting. Tasks of routines are filtered on their resolved fields.
+ * and for counting. Tasks of routines are filtered on their resolved fields;
+ * a routine carries its task under way (underwayOf), which Alla shows
+ * instead of the routine.
  */
 const itemsOf = async (view, actor, filters = {}) => {
   const selectors = await selectorsOf(view, actor, filters);
   const tasks = selectors.tasks ? await Tasks.find(selectors.tasks).fetchAsync() : [];
   const routines = selectors.routines ? await Routines.find(selectors.routines).fetchAsync() : [];
+  const underway = await underwayOf(routines);
   const routineOf = await routinesOf(tasks);
   const resolvedTasks = tasks.map((t) => resolveTask(t, routineOf.get(t.routineId)));
   return [
     ...resolvedTasks.filter((t) => matches(t, filters, 'task')).map((item) => ({ item, kind: 'task' })),
-    ...routines.filter((r) => matches(r, filters, 'routine')).map((item) => ({ item, kind: 'routine' })),
+    ...routines
+      .filter((r) => matches(r, filters, 'routine') && !(view === 'all' && underway.has(r._id)))
+      .map((item) => ({ item, kind: 'routine', underway: underway.get(item._id) || null })),
   ];
 };
 
@@ -210,9 +218,10 @@ export const listView = async (view, actor, filters = {}) => {
   }
   const lookup = await lookupFor(entries.map((e) => e.item));
   const rows = [];
-  for (const { item, kind } of entries) {
-    const actions = kind === 'task' ? await actionsOnTask(item, actor) : await actionsOnRoutine(item, actor);
-    rows.push(rowOf(item, kind, lookup, actions));
+  for (const { item, kind, underway } of entries) {
+    rows.push(kind === 'task'
+      ? rowOf(item, kind, lookup, await actionsOnTask(item, actor))
+      : rowOf(item, kind, lookup, await actionsOnRoutine(item, actor, { underway }), underway));
   }
   return { rows, more };
 };
@@ -305,7 +314,7 @@ const detailOf = (item, lookup) => ({
 });
 
 /** Why the actor can not do what they may look for on the item's page (whyNot). */
-const reasonsFor = async (item, kind, actor, actions, { managesIt, locked = false }) => {
+const reasonsFor = async (item, kind, actor, actions, { managesIt, underway = false }) => {
   const managed = await managedGroupIds(actor);
   return whyNot(item, kind, {
     memberId: actor.memberId,
@@ -314,7 +323,7 @@ const reasonsFor = async (item, kind, actor, actions, { managesIt, locked = fals
     manages: managesIt,
     meets: meets(actor, item),
     managesAny: managed === null || managed.length > 0,
-    locked,
+    underway,
   }, actions);
 };
 
@@ -417,15 +426,14 @@ export const routineView = async (routineId, actor) => {
   const actions = await actionsOnRoutine(routine, actor, state);
   const managesIt = await manages(actor, routine.groupId);
   return {
-    ...rowOf(routine, 'routine', lookup, actions),
+    ...rowOf(routine, 'routine', lookup, actions, state.underway),
     ...detailOf(routine, lookup),
     own: routine,
-    locked: state.locked,
     spaceMap: await spaceMapOf(routine.spaceId),
     tasks: await tasksOfRoutine(routineId, 0, ROUTINE_TASKS_FIRST),
     imageUrl: todoImageUrl('routine', routine),
     manages: managesIt,
-    whyNot: await reasonsFor(routine, 'routine', actor, actions, { managesIt, locked: state.locked }),
+    whyNot: await reasonsFor(routine, 'routine', actor, actions, { managesIt, underway: !!state.underway }),
     log: await logView({ routineId }),
   };
 };
@@ -443,13 +451,9 @@ export const routineView = async (routineId, actor) => {
 export const sectionView = async ({ workshopId, groupId }, actor) => {
   const open = await itemsOf('open', actor);
   const routines = await itemsOf('routines', actor);
-  const groupWorkshops = await groupWorkshopsOf([groupId, ...[...open, ...routines].map(({ item }) => item.groupId)]);
-  const steering = groupId && (await Groups.findOneAsync(groupId, { fields: { type: 1 } }))?.type === 'steering';
-  const area = workshopId || (steering ? groupWorkshops.get(groupId) : null);
+  const place = await placeFor({ workshopId, groupId });
+  const area = place.startsWith('area:') ? place.slice(5) : null;
+  const groupWorkshops = await groupWorkshopsOf([...open, ...routines].map(({ item }) => item.groupId));
   const here = ({ item }) => (area ? workshopOf(item, { groupWorkshops }) === area : item.groupId === groupId);
-  return {
-    open: open.filter(here).length,
-    routines: routines.filter(here).length,
-    place: area ? `area:${area}` : `group:${groupId}`,
-  };
+  return { open: open.filter(here).length, routines: routines.filter(here).length, place };
 };

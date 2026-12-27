@@ -7,16 +7,17 @@ import { Link } from "react-router-dom";
  * `to` is where it leads; without one it is only the number (nothing to
  * open). `wide` spans both columns of a grid. `waiting`, how many of them
  * wait on the reader, is in red in its corner, as the tab's number counts
- * them.
+ * them; `waitingLabel` says what it counts.
  */
-const ViewCard = ({ to, count, title, hint, wide, dark, marked, waiting }) => {
+const ViewCard = ({ to, count, title, hint, wide, dark, marked, waiting, waitingLabel }) => {
   const className = `relative no-underline rounded-xl p-3 flex ${wide ? "col-span-2 flex-row items-center gap-4" : "flex-col gap-0.5"} ${
     dark ? "bg-gray-800 text-white" : "bg-white text-gray-900"
   } border ${marked ? "border-2 border-brand-green" : dark ? "border-gray-800" : "border-gray-200"}`;
   const content = (
     <>
       {waiting > 0 && (
-        <span className="absolute top-2 right-2 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center">
+        <span title={waitingLabel || undefined} aria-label={waitingLabel || undefined}
+          className="absolute top-2 right-2 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center">
           {waiting}
         </span>
       )}
@@ -38,6 +39,7 @@ ViewCard.propTypes = {
   wide: PropTypes.bool,
   dark: PropTypes.bool,
   marked: PropTypes.bool,
+  waitingLabel: PropTypes.string,
   waiting: PropTypes.number,
 };
 

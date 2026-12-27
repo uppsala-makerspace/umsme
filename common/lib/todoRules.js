@@ -94,13 +94,6 @@ export const doneTimeError = (at, now = new Date()) => {
 };
 
 /**
- * Whether a task of a routine has values of its own over the routine's, as
- * when its group posts it with another name, a photo or a requirement:
- * then it is not simply the routine, done once.
- */
-export const hasOwnFields = (task) => SHARED_FIELDS.some((f) => isSet(task?.[f]));
-
-/**
  * A task as it is shown: its own values, and the routine's where it has none.
  * The image goes with its type, so both come from the same place.
  */
@@ -129,12 +122,12 @@ export const saveMissing = (item) => {
 /**
  * What a routine or a task (resolved) lacks to be published, by its level:
  * the more one must decide oneself, the more the result and whom to ask must
- * be described. And a group, which answers for it.
+ * be described; steps are welcome, never required. And a group, which
+ * answers for it.
  */
 export const publishMissing = (item) => {
   const missing = saveMissing(item);
   if (!item?.groupId) missing.push("groupId");
-  if (item?.level === "anyone" && !(item.checklist || []).some((s) => s?.trim())) missing.push("checklist");
   if (["experienced", "own"].includes(item?.level) && !item.doneMeans?.trim()) missing.push("doneMeans");
   if (item?.level === "own" && !item.contactMemberId) missing.push("contactMemberId");
   return missing;
@@ -251,12 +244,12 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
  *
  * @param {object} routine
  * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
- *          locked: boolean, posted: boolean, full?: boolean}} who
- *   `locked` when one of its tasks is still being worked on (ACTIVE_TASK_STATUSES),
- *   `posted` when one is open for anyone to take.
+ *          underway: boolean, full?: boolean}} who
+ *   `underway` when a task of it is posted (open) or being worked on
+ *   (ACTIVE_TASK_STATUSES): one then acts on that task, not on the routine.
  * @returns {string[]}
  */
-export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, locked, posted, full = false }) => {
+export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, underway, full = false }) => {
   const actions = [];
   const isCreator = !!memberId && routine?.createdByMemberId === memberId;
   const canDo = (active || isAdminish) && meets;
@@ -275,11 +268,15 @@ export const routineActions = (routine, { memberId, isAdminish, active, manages,
       if (isCreator && (active || isAdminish)) actions.push("withdraw");
       break;
     case "published":
-      if (canDo && !locked) actions.push("take");
-      if (canDo && doneAtOnce(routine)) actions.push("done");
-      // Any active member may see that it is needed and post it, open for
-      // anyone, without doing it; one at a time, and not while it is done.
-      if ((active || isAdminish) && !locked && !posted) actions.push("post");
+      // While a task of it is under way (posted, taken or waiting to be
+      // confirmed) that task is what one takes or does, not the routine.
+      if (!underway) {
+        if (canDo) actions.push("take");
+        if (canDo && doneAtOnce(routine)) actions.push("done");
+        // Any active member may see that it is needed and post it, open for
+        // anyone, without doing it.
+        if (active || isAdminish) actions.push("post");
+      }
       if (manages) actions.push("edit", "archive");
       break;
     case "archived":
@@ -305,7 +302,7 @@ const UNDER_THE_GROUP = ["proposed", "open", "inProgress", "published"];
  * @param {object} item
  * @param {"task"|"routine"} kind
  * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
- *          managesAny: boolean, locked?: boolean}} who
+ *          managesAny: boolean, underway?: boolean}} who
  * @param {string[]} actions  what they may do (taskActions, routineActions)
  * @returns {string[]}
  */
@@ -320,11 +317,11 @@ export const whyNot = (item, kind, who, actions) => {
     else if (involved) reasons.push("editGroupHas");
     else if (who.managesAny) reasons.push("editOtherGroup");
   }
-  const takeable = (kind === "task" && status === "open") || (kind === "routine" && status === "published");
+  // A routine with a task under way says where that task is instead.
+  const takeable = (kind === "task" && status === "open") || (kind === "routine" && status === "published" && !who.underway);
   if (takeable && !actions.includes("take")) {
     if (!who.active && !who.isAdminish) reasons.push("takeNotActive");
     else if (!who.meets) reasons.push("takeRequirements");
-    else if (who.locked) reasons.push("takeLocked");
   }
   if (takeable && actions.includes("take") && !actions.includes("done") && !doneAtOnce(item)) reasons.push("doneConfirmedAfter");
   return reasons;

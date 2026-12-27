@@ -1,5 +1,5 @@
 import { Meteor } from "meteor/meteor";
-import { check, Match } from "meteor/check";
+import { check } from "meteor/check";
 import { Workshops } from "/imports/common/collections/workshops";
 import { Groups } from "/imports/common/collections/groups";
 import { GroupMemberships } from "/imports/common/collections/groupMemberships";
@@ -7,7 +7,6 @@ import { Certificates } from "/imports/common/collections/certificates";
 import { Spaces } from "/imports/common/collections/spaces";
 import { StoreItems } from "/imports/common/collections/storeItems";
 import { staffingOf } from "/imports/common/lib/groupRules";
-import { activityLinks, activitiesAtSelector, upcomingEventsAt } from "./activities";
 import { workshopImageUrlFor, spaceIconUrlFor } from "/imports/common/server/workshopImage";
 import { setEntityImage, clearEntityImage } from "/imports/common/server/entityImage";
 import {
@@ -85,20 +84,6 @@ Meteor.methods({
   },
 
   /**
-   * More of a workshop's events to come, after the first `skip`: the page's
-   * Load more events.
-   */
-  "workshops.upcomingEvents": async (workshopId, skip) => {
-    check(workshopId, String);
-    check(skip, Match.Integer);
-    const member = await requireMember();
-    if (!(await Workshops.findOneAsync(workshopId, { fields: { _id: 1 } }))) {
-      throw new Meteor.Error("not-found", "Workshop not found");
-    }
-    return upcomingEventsAt(workshopId, member._id, { skip });
-  },
-
-  /**
    * One workshop plus its responsible group and linked certificates.
    */
   "workshops.getDetails": async (workshopId) => {
@@ -141,8 +126,6 @@ Meteor.methods({
     const certificates = (
       await Certificates.find({ workshopId }, { sort: { "name.sv": 1 } }).fetchAsync()
     ).map((c) => ({ _id: c._id, name: c.name, mandatory: c.mandatory }));
-    // Its calendar: the first page of the events to come, its own and its activities'.
-    const upcoming = await upcomingEventsAt(workshopId, member._id);
 
     return {
       workshop: publicWorkshopFields(workshop),
@@ -150,10 +133,6 @@ Meteor.methods({
       responsibilityGroups,
       relatedGroups,
       certificates,
-      // The activities shown at it, to link to.
-      activities: await activityLinks(await activitiesAtSelector(workshopId)),
-      upcomingEvents: upcoming.events,
-      upcomingEventsMore: upcoming.more,
       mapView: await spacesMapView(workshop),
       canEdit: await canEditWorkshop(member, workshop),
       // Only offered when the web shop sells something for the workshop.

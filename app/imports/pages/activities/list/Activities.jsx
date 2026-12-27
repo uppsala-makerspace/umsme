@@ -11,7 +11,7 @@ import {
 } from "../../../components/ListFilters";
 import { placeParts, placeOf, atPlace } from "../../../components/ListFilters/places";
 import { localized } from "/imports/common/lib/groupRules";
-import { PlannedCount } from "../components/ActivityLinks";
+import PlannedCount from "../components/PlannedCount";
 
 // Remembered detailed/compact choice, as on the groups list.
 const COMPACT_KEY = "activitiesListCompact";

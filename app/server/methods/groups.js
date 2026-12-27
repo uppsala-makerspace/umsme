@@ -5,7 +5,6 @@ import { Categories } from "/imports/common/collections/categories";
 import { GroupMemberships } from "/imports/common/collections/groupMemberships";
 import { Workshops } from "/imports/common/collections/workshops";
 import { Members } from "/imports/common/collections/members";
-import { activityLinks, mayCreateActivityFor } from "./activities";
 import { ExpenseAccounts } from "/imports/common/collections/expenseAccounts";
 import { syncLinkedRole } from "/imports/common/server/linkedRoleSync";
 import { groupImageUrlFor } from "/imports/common/server/workshopImage";
@@ -291,9 +290,6 @@ Meteor.methods({
       canRemoveMembers: await canRemoveMembers(group, member),
       pendingRequests,
       expenseAccounts,
-      // The activities the group holds, to link to.
-      activities: await activityLinks({ groupId }),
-      canCreateActivity: await mayCreateActivityFor(groupId),
       mapView,
     };
   },

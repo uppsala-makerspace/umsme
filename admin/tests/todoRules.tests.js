@@ -1,7 +1,7 @@
 import assert from 'assert';
 import {
   resolveTask, inheritedFields, saveMissing, publishMissing, managesGroup, meetsRequirements,
-  taskActions, routineActions, completedStatus, approvedStatus, doneAtOnce, photoRequired, hasOwnFields, doneTimeError, whyNot,
+  taskActions, routineActions, completedStatus, approvedStatus, doneAtOnce, photoRequired, doneTimeError, whyNot,
 } from '/imports/common/lib/todoRules';
 
 const base = { name: 'Tömma spånsugen', instruction: 'Byt säcken', estimate: '15m', level: 'anyone', checklist: ['Stäng av', 'Byt säck'], groupId: 'g1' };
@@ -37,7 +37,8 @@ describe('todo rules', function () {
     it('asks for more to publish, the more one must decide oneself', function () {
       assert.deepStrictEqual(publishMissing(base), []);
       assert.deepStrictEqual(publishMissing({ ...base, groupId: undefined }), ['groupId']);
-      assert.deepStrictEqual(publishMissing({ ...base, checklist: [' '] }), ['checklist']);
+      // Steps are never required, not for beginners either.
+      assert.deepStrictEqual(publishMissing({ ...base, checklist: [' '] }), []);
       assert.deepStrictEqual(publishMissing({ ...base, level: 'experienced', checklist: [] }), ['doneMeans']);
       assert.deepStrictEqual(publishMissing({ ...base, level: 'own', doneMeans: 'En hylla' }), ['contactMemberId']);
       assert.deepStrictEqual(publishMissing({ ...base, level: 'own', doneMeans: 'En hylla', contactMemberId: 'm' }), []);
@@ -85,7 +86,7 @@ describe('todo rules', function () {
       assert.deepStrictEqual(taskActions(draft, who()), ['edit', 'remove', 'propose']);
       assert.deepStrictEqual(taskActions(draft, who({ manages: true })), ['edit', 'remove', 'propose', 'publish', 'doSelf']);
       assert.deepStrictEqual(taskActions(draft, who({ memberId: 'other', manages: true })), [], 'a draft is its writer’s alone');
-      assert.ok(!taskActions({ ...draft, checklist: [] }, who({ manages: true })).includes('publish'), 'incomplete');
+      assert.ok(!taskActions({ ...draft, level: 'experienced' }, who({ manages: true })).includes('publish'), 'incomplete');
     });
 
     it('lets the group approve a proposal, and board assign one of no group', function () {
@@ -155,7 +156,9 @@ describe('todo rules', function () {
       assert.deepStrictEqual(why(open, { meets: false }), ['takeRequirements']);
       assert.deepStrictEqual(why({ ...open, confirmation: 'after' }), ['doneConfirmedAfter']);
       const routine = { ...base, status: 'published', createdByMemberId: 'other' };
-      assert.deepStrictEqual(why(routine, { locked: true }, 'routine'), ['takeLocked']);
+      assert.deepStrictEqual(why(routine, { active: false }, 'routine'), ['takeNotActive']);
+      // With a task under way the page says where it is instead.
+      assert.deepStrictEqual(why(routine, { active: false, underway: true }, 'routine'), []);
     });
   });
 
@@ -170,47 +173,36 @@ describe('todo rules', function () {
     });
   });
 
-  describe('a task of a routine with values of its own', function () {
-    it('has them only where a shared field is set, an empty list not counting', function () {
-      assert.strictEqual(hasOwnFields({ routineId: 'r', groupId: 'g', status: 'open', checklist: [] }), false);
-      assert.strictEqual(hasOwnFields({ routineId: 'r', name: 'Sopa inför öppet hus' }), true);
-      assert.strictEqual(hasOwnFields({ routineId: 'r', resultPhoto: 'required' }), true);
-    });
-  });
-
   describe('full access in admin', function () {
     it('lets board and admin there change a task in any step and publish another’s complete draft', function () {
       const full = who({ memberId: 'board', isAdminish: true, manages: true, full: true });
       const draft = { ...base, status: 'draft', createdByMemberId: 'other' };
       assert.deepStrictEqual(taskActions(draft, full), ['edit', 'publish']);
-      assert.deepStrictEqual(taskActions({ ...draft, checklist: [] }, full), ['edit'], 'incomplete: not published');
+      assert.deepStrictEqual(taskActions({ ...draft, level: 'experienced' }, full), ['edit'], 'incomplete: not published');
       assert.ok(taskActions({ ...base, status: 'done' }, full).includes('edit'));
       assert.ok(!taskActions({ ...base, status: 'done' }, who({ isAdminish: true, manages: true })).includes('edit'), 'not in the app');
     });
     it('lets them change an archived routine', function () {
       const archived = { ...base, status: 'archived', createdByMemberId: 'other' };
-      const full = { ...who({ memberId: 'board', isAdminish: true, manages: true, full: true }), locked: false, posted: false };
+      const full = { ...who({ memberId: 'board', isAdminish: true, manages: true, full: true }), underway: false };
       assert.deepStrictEqual(routineActions(archived, full), ['restore', 'comment', 'edit']);
     });
   });
 
   describe('what one may do with a routine', function () {
     const routine = { ...base, status: 'published', createdByMemberId: 'other' };
-    it('lets anyone who may take and do it, unless one of its tasks is in progress', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false, posted: true }), ['take', 'done']);
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: true, posted: true }), ['done'], 'locked: Gjort still goes');
-      assert.deepStrictEqual(routineActions({ ...routine, confirmation: 'after' }, { ...who(), locked: false, posted: true }), ['take']);
+    it('lets anyone who may take, do and post it, while no task of it is under way', function () {
+      assert.deepStrictEqual(routineActions(routine, { ...who(), underway: false }), ['take', 'done', 'post']);
+      assert.deepStrictEqual(routineActions({ ...routine, confirmation: 'after' }, { ...who(), underway: false }), ['take', 'post']);
+      assert.deepStrictEqual(routineActions(routine, { ...who({ active: false }), underway: false }), []);
     });
-    it('lets any active member post it, one at a time and not while it is done', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false, posted: false }), ['take', 'done', 'post']);
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: false, posted: true }), ['take', 'done']);
-      assert.deepStrictEqual(routineActions(routine, { ...who(), locked: true, posted: false }), ['done']);
-      assert.deepStrictEqual(routineActions(routine, { ...who({ active: false }), locked: false, posted: false }), []);
+    it('offers none of them while a task of it is under way: one acts on that task', function () {
+      assert.deepStrictEqual(routineActions(routine, { ...who(), underway: true }), []);
     });
     it('lets its group edit, archive and restore it', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who({ manages: true }), locked: false, posted: true }), ['take', 'done', 'edit', 'archive', 'comment']);
-      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who({ manages: true }), locked: false }), ['restore', 'comment']);
-      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who(), locked: false }), []);
+      assert.deepStrictEqual(routineActions(routine, { ...who({ manages: true }), underway: true }), ['edit', 'archive', 'comment']);
+      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who({ manages: true }), underway: false }), ['restore', 'comment']);
+      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who(), underway: false }), []);
     });
   });
 });

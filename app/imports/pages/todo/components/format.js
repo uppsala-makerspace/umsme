@@ -56,6 +56,7 @@ export const errorText = (t, err) => {
   if (!err) return null;
   if (err.error === "photo-required") return t("todoPhotoRequiredError");
   if (err.error === "conflict") return t("todoConflictError");
+  if (err.error === "underway") return t("todoUnderwayError");
   if (err.error === "not-allowed") return t("todoNotAllowedError");
   if (err.error === "not-found") return t("todoNotFound");
   if (["time-invalid", "time-future", "time-too-old"].includes(err.error)) return t(`todoError_${err.error}`);

@@ -51,7 +51,7 @@ plus stängt (behövs inte längre) och avslaget förslag.
 
 - Namn, instruktion, uppskattad tid, nivå krävs alltid för att spara (även utkast).
 - Uppskattad tid: fasta steg 5 min, 15 min, 30 min, 1 h, 2 h, halvdag, heldag, flera dagar.
-- Nivå: Nybörjare (kräver checklista), Van medlem (kräver vad klart betyder),
+- Nivå: Nybörjare (steg välkomna men aldrig krav), Van medlem (kräver vad klart betyder),
   Självgående (kräver vad klart betyder och kontaktperson) – minimikrav för att publicera.
   Namnen svarar alla på vem ärendet passar för (beslutat i fas 2).
 - Bild som visar vad som ska göras; checklista med moment (visas bara, bockas inte av).
@@ -85,8 +85,17 @@ plus stängt (behövs inte längre) och avslaget förslag.
 - En knapp per rad: Gjort på rutiner som inte bekräftas efteråt, Ta på allt annat;
   övriga handlingar på detaljsidan (Gjort först, sedan Ta, Lägg ut).
 - Lägg ut (en rutin som öppet ärende) får alla aktiva medlemmar, med valfri kommentar;
-  en åt gången per rutin, och Ta/Gjort på rutinen tar det utlagda ärendet. Bara gruppen
-  får ge det utlagda egna fält.
+  en åt gången per rutin. Ärendet ärver allt från rutinen; gruppen kan ändra det efteråt.
+- Medan en rutin har ett ärende på gång (utlagt, taget eller väntande på bekräftelse) erbjuder
+  rutinen varken Ta, Gjort eller Lägg ut: man agerar på ärendet. Rutinens rad visar i stället
+  en etikett (Utlagt, Pågår, Att bekräfta) som länkar till ärendet, och rutinens sida en rad
+  med "Till ärendet →" (`underway` från `underwayOf`). Varje ärende från rutinen räknas, hur
+  det än ändrats efteråt; en extra variant skrivs som ett fristående ärende. Trycker man
+  Ta eller Gjort på en rutin som hunnit få ett ärende nekar servern med `underway`, och appen
+  säger det och visar sidan som den nu är.
+  Under Alla visas då bara ärendet, inte rutinen; under Rutiner visas rutinen med etiketten.
+  Klara ärenden visas inte under Alla (bara under Klara, Mina och rutinens sida), så att ett
+  ärende från en rutin aldrig står bredvid rutinen.
 - Ärenden från en rutin märks ↻ Från rutin och länkar till rutinen i Bra att veta;
   rutinens sida listar sina ärenden (igång först, sedan klara), tre först, tio per
   Visa äldre.
@@ -134,8 +143,10 @@ plus stängt (behövs inte längre) och avslaget förslag.
   Kalendern har sökfält, filterknapp och plus; filtren Område eller grupp, När (Kommande/
   Tidigare) och kryssrutan Mina anmälningar. Servern filtrerar (`events.list`), så att Ladda fler
   fortsätter där sidan slutade.
-- Sektionen Att göra på verkstadens, intresseområdets, kursens och gruppsidan: två kort
-  bredvid varandra, Öppna och Rutiner, med antalet där; varje kort öppnar listan filtrerad
+- Verkstadens, intresseområdets, kursens och gruppsidan har fyra kort, två och två
+  (`pages/areaCards`): Tillfällen och Aktiviteter (i stället för kalendern med flikar och
+  gruppens aktivitetslista), Öppna och Rutiner, med antalet där; Tillfällen med en röd siffra
+  för dem man är anmäld till (`activities.section`); varje kort öppnar listan filtrerad
   (`place` från `sectionView`): verkstadens och styrgruppens på området, en aktivitets- eller
   funktionsgrupps på gruppen, också med noll. Ingen rubrik och ingen egen skapa-knapp: man
   skapar med listans plus, som fyller i gruppen. Verkstaden under kalendern, gruppen under

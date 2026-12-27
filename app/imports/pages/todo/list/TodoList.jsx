@@ -13,13 +13,13 @@ import NewTodoButton from "../components/NewTodoButton";
 import { statusText, levelText, dayOf, dayHeading } from "../components/format";
 
 // The filters a view's list has: every view the area or group (one, `place`)
-// and level; All also step and kind.
+// and level; All also the step.
 // What the plus after the filter writes in each list: one kind at once, or
 // a choice of both; none where one waits on others (Föreslagna and Att
 // bekräfta wait on a group) or has been done.
 const NEW_IN = { all: "choice", mine: "choice", open: "task", routines: "routine" };
 
-export const EMPTY_FILTERS = { place: "", levels: [], statuses: [], kinds: [] };
+export const EMPTY_FILTERS = { place: "", levels: [], statuses: [] };
 
 // The steps of Mina, in the order they are shown.
 const MINE_STEPS = ["inProgress", "toConfirm", "proposed", "draft", "done"];
@@ -44,7 +44,7 @@ const sectionsOf = (view, rows, t) => {
  * One view of Att göra: the list behind a card of the overview, its
  * heading a switcher to the other views (counts and waiting from the
  * overview). A search on the name, and filters on the area or group (one:
- * an area holds what its groups answer for) and the level; the view of all also on the step and on routine or task. For
+ * an area holds what its groups answer for) and the level; the view of all also on the step. For
  * active members a plus to write a new task or routine (of the list's kind
  * where it has one, none under Föreslagna, Pågående, Att bekräfta or
  * Klara), of the group chosen (or the chosen area's) when one is. Mina is grouped by step, Klara
@@ -64,21 +64,18 @@ const TodoList = ({
   const levelOptions = LEVELS.map((key) => ({ key, label: levelText(t, key) }));
   const statusOptions = [...new Map(rows.map((r) => [r.status, statusText(t, r.status, r.kind)]))]
     .map(([key, label]) => ({ key, label }));
-  const kindOptions = [{ key: "task", label: t("todoTask") }, { key: "routine", label: t("todoRoutine") }];
 
   const active = {
     place: filters.place || "",
     levels: filters.levels,
     statuses: filters.statuses,
-    kinds: filters.kinds,
   };
-  const filtered = !!active.place || [active.levels, active.statuses, active.kinds].some((list) => list.length > 0);
+  const filtered = !!active.place || [active.levels, active.statuses].some((list) => list.length > 0);
   const needle = search.trim().toLowerCase();
   const shown = rows.filter((r) => matchesSearch(r, needle)
     && atPlace(active.place, r)
     && (!active.levels.length || active.levels.includes(r.level))
-    && (!active.statuses.length || active.statuses.includes(r.status))
-    && (!active.kinds.length || active.kinds.includes(r.kind)));
+    && (!active.statuses.length || active.statuses.includes(r.status)));
   const set = (name, key) => onFilter({ ...active, [name]: toggled(active[name], key) });
   // A new one is the chosen group's; at a chosen area its steering group's
   // (the form fills in the group).
@@ -106,12 +103,8 @@ const TodoList = ({
           <FilterDropdown id="todo-filter-level" label={t("todoFilterLevel")} options={levelOptions} selected={active.levels}
             summary={filterSummary(levelOptions, active.levels, { none: t("filterAll") })} onToggle={(key) => set("levels", key)} />
           {view === "all" && (
-            <>
-              <FilterDropdown id="todo-filter-status" label={t("todoFilterStatus")} options={statusOptions} selected={active.statuses}
-                summary={filterSummary(statusOptions, active.statuses, { none: t("filterAll") })} onToggle={(key) => set("statuses", key)} />
-              <FilterDropdown id="todo-filter-kind" label={t("todoFilterKind")} options={kindOptions} selected={active.kinds}
-                summary={filterSummary(kindOptions, active.kinds, { none: t("filterAll") })} onToggle={(key) => set("kinds", key)} />
-            </>
+            <FilterDropdown id="todo-filter-status" label={t("todoFilterStatus")} options={statusOptions} selected={active.statuses}
+              summary={filterSummary(statusOptions, active.statuses, { none: t("filterAll") })} onToggle={(key) => set("statuses", key)} />
           )}
         </FilterSection>
       )}
@@ -156,7 +149,6 @@ TodoList.propTypes = {
     place: PropTypes.string,
     levels: PropTypes.arrayOf(PropTypes.string),
     statuses: PropTypes.arrayOf(PropTypes.string),
-    kinds: PropTypes.arrayOf(PropTypes.string),
   }),
   onFilter: PropTypes.func,
   onAction: PropTypes.func,

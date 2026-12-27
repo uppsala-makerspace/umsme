@@ -49,8 +49,9 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
       else await reload();
       refetch({ background: true });
     } catch (err) {
-      if (err.error === "conflict") {
-        // Someone got there first: show the page as it now is.
+      if (err.error === "conflict" || err.error === "underway") {
+        // Someone got there first (or posted or took the routine's task):
+        // show the page as it now is.
         setOpen(null);
         setError(errorText(t, err));
         await reload();

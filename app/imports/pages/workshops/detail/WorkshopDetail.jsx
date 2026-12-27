@@ -21,7 +21,6 @@ import AreaOfInterestTag from "../../../components/AreaOfInterestTag";
 import { MembershipChip } from "../../../components/GroupCard";
 import StaffingBadge from "../../../components/StaffingBadge";
 import RequestsBadge from "../../../components/RequestsBadge";
-import WorkshopCalendar from "../../activities/components/WorkshopCalendar";
 
 // One group row in the "get involved" / "related groups" lists, in the same
 // style as the groups list page. The responsible steering group is rendered
@@ -64,12 +63,9 @@ const GroupRow = ({ group, highlighted }) => {
   );
 };
 
-// `upcomingEventsMore` in the data says there are more events to come than
-// shown; `onLoadMore` fetches them, `loadingMore` while it does.
-// `tab` is the calendar's or the activities' tab, changed with `onTab`.
-// `semesters`, for a course: its semesters (CourseSemesters), above the calendar.
-// `todo`: its section Att göra (pages/todo/section), under the calendar.
-const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, loadingMore, onLoadMore, tab, onTab, semesters = null, todo = null }) => {
+// `semesters`, for a course: its semesters (CourseSemesters), above the cards.
+// `cards`: its events, activities, open tasks and routines (pages/areaCards).
+const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, semesters = null, cards = null }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || "sv";
 
@@ -95,9 +91,6 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
     responsibilityGroups = [],
     relatedGroups = [],
     certificates,
-    activities = [],
-    upcomingEvents = [],
-    upcomingEventsMore = false,
     mapView,
     canEdit,
     canSeeRevenue,
@@ -174,10 +167,7 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
 
       {semesters}
 
-      <WorkshopCalendar events={upcomingEvents} activities={activities} tab={tab} onTab={onTab}
-        hasMore={upcomingEventsMore} loadingMore={loadingMore} onLoadMore={onLoadMore} />
-
-      {todo}
+      {cards}
 
       {certificates.length > 0 && (
         <section className="mb-6">
@@ -252,16 +242,12 @@ const WorkshopDetail = ({ loading, error, data, slackTeam, slackChannelIds, load
 };
 
 WorkshopDetail.propTypes = {
-  todo: PropTypes.node,
+  cards: PropTypes.node,
   loading: PropTypes.bool,
   error: PropTypes.string,
   data: PropTypes.object,
   slackTeam: PropTypes.string,
   slackChannelIds: PropTypes.object,
-  loadingMore: PropTypes.bool,
-  onLoadMore: PropTypes.func,
-  tab: PropTypes.string,
-  onTab: PropTypes.func,
 };
 
 WorkshopDetail.defaultProps = {
@@ -270,10 +256,6 @@ WorkshopDetail.defaultProps = {
   data: null,
   slackTeam: undefined,
   slackChannelIds: null,
-  loadingMore: false,
-  onLoadMore: undefined,
-  tab: "calendar",
-  onTab: () => {},
 };
 
 export default WorkshopDetail;

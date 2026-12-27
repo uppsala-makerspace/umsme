@@ -26,7 +26,8 @@ export const runSeedFromEnv = async () => {
     if (!scenario) throw new Error(`No seed scenario "${name}" ; available: ${Object.keys(SCENARIOS).join(', ')}`);
     await seedScenario(name, scenario.build);
   } catch (error) {
-    console.error(`[seed] ${error.message}`);
+    // The stack too: a failing step is otherwise hard to find.
+    console.error(`[seed] ${error.stack || error.message}`);
     process.exit(1);
   }
   return scenario.summary;

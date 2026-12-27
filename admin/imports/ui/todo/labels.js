@@ -29,6 +29,9 @@ export const ESTIMATE_LABELS = {
 // Who it suits, as the app's Nybörjare, Van medlem, Självgående.
 export const LEVEL_LABELS = { anyone: 'Beginner', experienced: 'Experienced member', own: 'Self-reliant' };
 
+// Where a routine's task under way is, by its step.
+export const UNDERWAY_LABELS = { open: 'A task of it is posted', inProgress: 'A task of it is being worked on', toConfirm: 'A task of it waits to be confirmed' };
+
 export const CONFIRMATION_LABELS = { none: 'None: done is done', after: 'Afterwards, by the group' };
 
 export const RESULT_PHOTO_LABELS = { none: 'None', optional: 'Optional', required: 'Required' };

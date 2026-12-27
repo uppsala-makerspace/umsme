@@ -40,7 +40,7 @@ import {
   labOnly,
 } from "/imports/common/lib/activityRules";
 import { StoreItems } from "/imports/common/collections/storeItems";
-import { loadGroupWorkshops, atWorkshopSelector } from "/imports/common/server/activities/groupWorkshops";
+import { loadGroupWorkshops, atWorkshopSelector, placeFor } from "/imports/common/server/activities/groupWorkshops";
 import { eventPayers, eventPrices, eventPaymentFor, hasLabNow } from "/imports/common/server/activities/eventPayments";
 import {
   register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, reopenAttendance, addAttendee, certificateRequestFor,
@@ -68,16 +68,6 @@ import { zonedDayAt } from "/imports/common/lib/days";
 // How many events a list shows at a time.
 const EVENTS_PAGE = 10;
 
-/**
- * Activities to link to from a workshop's or a group's page, by name, each
- * with how many events are planned: to come and not cancelled.
- */
-export const activityLinks = async (selector) => {
-  const activities = await Activities.find(selector, { fields: { name: 1 }, sort: { "name.sv": 1 } }).fetchAsync();
-  const planned = await plannedEventCounts(activities.map((a) => a._id));
-  return activities.map((activity) => ({ ...activity, plannedEvents: planned.get(activity._id) || 0 }));
-};
-
 /** How many events each activity has planned, to come and not cancelled, by its id: in one query. */
 const plannedEventCounts = async (activityIds) => {
   const counts = new Map();
@@ -97,21 +87,13 @@ const plannedEventCounts = async (activityIds) => {
 export const activitiesAtSelector = async (workshopId, groupWorkshops = null) =>
   atWorkshopSelector(groupWorkshops || (await loadGroupWorkshops()), workshopId);
 
-/** How many of a workshop's events to come its page shows at a time. */
-export const WORKSHOP_EVENTS_PAGE = 5;
-
-/**
- * A page of the events to come shown at a workshop or area of interest,
- * soonest first: its own, those of its activities that do not say otherwise,
- * and the free-standing ones of a group whose it is that name none. `more`
- * tells whether there are others after them.
- */
-export const upcomingEventsAt = async (workshopId, memberId, { skip = 0, limit = WORKSHOP_EVENTS_PAGE } = {}) => {
-  const events = await Events.find(
-    { end: { $gte: new Date() }, ...(await eventsAtSelector(`area:${workshopId}`)) },
-    { sort: { start: 1 }, skip: Math.max(0, skip), limit: limit + 1 },
-  ).fetchAsync();
-  return { events: await eventViews(events.slice(0, limit), memberId), more: events.length > limit };
+/** The activities at a place (`area:…`, `group:…` or `none`); all without one. */
+const activitiesAtPlace = async (place, groupWorkshops) => {
+  const [kind, id] = (place || "").split(":");
+  if (kind === "area") return activitiesAtSelector(id, groupWorkshops);
+  if (kind === "group") return { groupId: id };
+  if (kind === "none") return { groupId: { $in: [null, ""] } };
+  return {};
 };
 
 /**
@@ -122,26 +104,25 @@ export const upcomingEventsAt = async (workshopId, memberId, { skip = 0, limit =
  * group those that name it and those of its activities that name none; of
  * none those of no group, theirs or their activity's.
  */
-export const eventsAtSelector = async (place) => {
+export const eventsAtSelector = async (place, groupWorkshops) => {
   const [kind, id] = (place || "").split(":");
   const none = { $in: [null, ""] };
-  const activityIds = async (selector) => (await Activities.find(selector, { fields: { _id: 1 } }).fetchAsync()).map((a) => a._id);
+  const activityIds = async () => (await Activities.find(await activitiesAtPlace(place, groupWorkshops), { fields: { _id: 1 } }).fetchAsync()).map((a) => a._id);
   if (kind === "area") {
-    const groupWorkshops = await loadGroupWorkshops();
-    const freeStanding = atWorkshopSelector(groupWorkshops, id).$or[1];
+    const freeStanding = atWorkshopSelector(groupWorkshops || await loadGroupWorkshops(), id).$or[1];
     return {
       $or: [
         { workshopId: id },
-        { activityId: { $in: await activityIds(await activitiesAtSelector(id, groupWorkshops)) }, workshopId: none },
+        { activityId: { $in: await activityIds() }, workshopId: none },
         { activityId: none, ...freeStanding },
       ],
     };
   }
   if (kind === "group") {
-    return { $or: [{ groupId: id }, { activityId: { $in: await activityIds({ groupId: id }) }, groupId: none }] };
+    return { $or: [{ groupId: id }, { activityId: { $in: await activityIds() }, groupId: none }] };
   }
   if (kind === "none") {
-    return { groupId: none, $or: [{ activityId: none }, { activityId: { $in: await activityIds({ groupId: none }) } }] };
+    return { groupId: none, $or: [{ activityId: none }, { activityId: { $in: await activityIds() } }] };
   }
   return {};
 };
@@ -199,12 +180,6 @@ const caller = async () => {
   const member = await requireMember();
   const adminish = await isAdminish();
   return { member, adminish, active: adminish || (await isActiveMember(member)) };
-};
-
-/** Whether the caller may create activities owned by the group (see mayEditActivity). */
-export const mayCreateActivityFor = async (groupId) => {
-  const who = await caller();
-  return (await accessTo(who.member, groupId, who)).edit;
 };
 
 /**
@@ -622,6 +597,29 @@ Meteor.methods({
       places,
       canCreateActivity: groups.some((g) => g.edit),
     };
+  },
+
+  /**
+   * The cards of a workshop's, area of interest's, course's or group's page
+   * for its events and activities (with Att göra's, todo.section): how many
+   * events to come (not cancelled) and how many activities are there, how
+   * many of those events one has a seat at or queues for, and the lists'
+   * filter that shows the same (`place`, see placeFor).
+   */
+  "activities.section": async (where) => {
+    check(where, Match.OneOf({ workshopId: String }, { groupId: String }));
+    const member = await requireMember();
+    const groupWorkshops = await loadGroupWorkshops();
+    const place = await placeFor(where, groupWorkshops);
+    const ahead = await Events.find(
+      { end: { $gte: new Date() }, status: { $ne: "cancelled" }, ...(await eventsAtSelector(place, groupWorkshops)) },
+      { fields: { _id: 1 } },
+    ).fetchAsync();
+    const mine = await EventRegistrations.find(
+      { memberId: member._id, eventId: { $in: ahead.map((e) => e._id) }, state: { $in: PENDING } },
+    ).countAsync();
+    const activities = await Activities.find(await activitiesAtPlace(place, groupWorkshops)).countAsync();
+    return { events: ahead.length, mine, activities, place };
   },
 
   /** Whether the caller may add a free-standing event, the calendar's New event: as an activity (see accessToFields). */

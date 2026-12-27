@@ -8,7 +8,7 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { AuditLog } from '/imports/common/collections/auditLog';
 import {
-  actorFor, createRoutine, updateRoutine, actOnRoutine, removeRoutine, routineLocked,
+  actorFor, createRoutine, updateRoutine, actOnRoutine, removeRoutine, routineUnderway,
   createTask, taskFromRoutine, updateTask, actOnTask, removeTask,
   listView, overview, badgeCount, taskView, routineView, routineTasks, sectionView, adminList, adminDetail,
 } from '/imports/common/server/todo';
@@ -93,7 +93,7 @@ describe('todo: routines and tasks', function () {
 
     it('lets only those who manage the group publish, and only when complete', async function () {
       await rejects(createTask(complete({ groupId: steering }), { mode: 'post' }, as('olle')), 'not-allowed');
-      await rejects(createTask(complete({ groupId: steering, checklist: [] }), { mode: 'post' }, as('anna')), 'incomplete');
+      await rejects(createTask(complete({ groupId: steering, level: 'experienced' }), { mode: 'post' }, as('anna')), 'incomplete');
       const open = await createTask(complete({ groupId: steering }), { mode: 'post' }, as('anna'));
       assert.strictEqual((await Tasks.findOneAsync(open)).status, 'open');
       // The steering group above manages its activity groups' tasks too.
@@ -218,7 +218,7 @@ describe('todo: routines and tasks', function () {
       const id = await createTask(complete({ groupId: steering }), { mode: 'post' }, as('anna'));
       const before = await Tasks.findOneAsync(id);
       await rejects(updateTask(id, complete({ groupId: steering }), as('olle')), 'not-allowed');
-      await rejects(updateTask(id, complete({ groupId: steering, checklist: [] }), as('anna')), 'incomplete');
+      await rejects(updateTask(id, complete({ groupId: steering, level: 'experienced' }), as('anna')), 'incomplete');
       await updateTask(id, complete({ groupId: steering, estimate: '30m' }), as('anna'), before.updatedAt);
       await rejects(updateTask(id, complete({ groupId: steering }), as('anna'), before.updatedAt), 'conflict');
       const edit = await TaskLog.findOneAsync({ taskId: id, type: 'edited' });
@@ -244,34 +244,47 @@ describe('todo: routines and tasks', function () {
       assert.deepStrictEqual(await logTypes({ routineId: id }), ['proposed', 'approved', 'archived', 'restored']);
     });
 
-    it('make a task that inherits them, and are locked while it is in progress', async function () {
+    it('make a task that inherits them, and offer neither Ta nor Gjort while it is under way', async function () {
       const taskId = await taskFromRoutine(routineId, { mode: 'take' }, as('olle'));
       const task = await Tasks.findOneAsync(taskId);
       assert.deepStrictEqual([task.status, task.routineId, task.groupId, task.name], ['inProgress', routineId, steering, undefined]);
       const view = await taskView(taskId, as('olle'));
       assert.strictEqual(view.name, `${prefix}Sopa golvet`);
       assert.deepStrictEqual(view.actions, ['complete', 'release', 'comment']);
-      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'not-allowed');
-      assert.strictEqual((await routineView(routineId, as('erik'))).locked, true);
-      // Gjort still goes.
-      const doneId = await taskFromRoutine(routineId, { mode: 'done', comment: 'Sopat' }, as('erik'));
-      assert.strictEqual((await Tasks.findOneAsync(doneId)).status, 'done');
+      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'underway');
+      await rejects(taskFromRoutine(routineId, { mode: 'done', comment: 'Sopat' }, as('erik')), 'underway');
       const page = await routineView(routineId, as('erik'));
-      // Its page lists its tasks, those under way first.
-      assert.deepStrictEqual(page.tasks.rows.slice(0, 2).map((c) => [c.taskId, c.status]), [[taskId, 'inProgress'], [doneId, 'done']]);
+      // Its page and its row say where the task is, and lists its tasks.
+      assert.deepStrictEqual(page.underway, { taskId, status: 'inProgress' });
+      assert.deepStrictEqual(page.actions.filter((a) => ['take', 'done', 'post'].includes(a)), []);
+      assert.deepStrictEqual(page.tasks.rows.slice(0, 1).map((c) => [c.taskId, c.status]), [[taskId, 'inProgress']]);
+      const row = (await listView('routines', as('erik'))).rows.find((r) => r._id === routineId);
+      assert.deepStrictEqual(row.underway, { taskId, status: 'inProgress' });
+      // Alla shows the task, not the routine too; Rutiner shows the routine.
+      const all = (await listView('all', as('erik'))).rows;
+      assert.ok(all.some((r) => r._id === taskId));
+      assert.ok(!all.some((r) => r._id === routineId));
+      assert.ok(!all.some((r) => r.status === 'done'), 'done ones are under Klara only');
+      // Its group correcting the task's instruction does not free the routine.
+      const before = await Tasks.findOneAsync(taskId);
+      await updateTask(taskId, { instruction: 'Sopa även under bänkarna' }, as('anna'), before.updatedAt);
+      assert.deepStrictEqual(await routineUnderway(routineId), { taskId, status: 'inProgress' });
       // Released, a task taken from a routine is closed: the routine is there to take again.
       await actOnTask(taskId, 'release', {}, as('olle'));
       assert.strictEqual((await Tasks.findOneAsync(taskId)).status, 'closed');
+      assert.strictEqual((await routineView(routineId, as('erik'))).underway, null);
+      assert.ok((await listView('all', as('erik'))).rows.some((r) => r._id === routineId), 'back under Alla');
+      const doneId = await taskFromRoutine(routineId, { mode: 'done', comment: 'Sopat' }, as('erik'));
+      assert.strictEqual((await Tasks.findOneAsync(doneId)).status, 'done');
       await taskFromRoutine(routineId, { mode: 'take' }, as('erik'));
     });
 
-    it('let any active member post a task of them, one at a time, which Ta and Gjort then take', async function () {
+    it('let any active member post a task of them, one at a time, which is then what one takes', async function () {
       // Free of the task the test before left taken.
       for (const t of await Tasks.find({ routineId, status: 'inProgress' }).fetchAsync()) {
         await actOnTask(t._id, 'release', {}, actors.erik.memberId === t.takenByMemberId ? as('erik') : as('olle'));
       }
       await rejects(taskFromRoutine(routineId, { mode: 'post' }, as('passive')), 'not-allowed');
-      await rejects(taskFromRoutine(routineId, { mode: 'post', fields: { name: 'Annat namn' } }, as('olle')), 'not-allowed');
       const taskId = await taskFromRoutine(routineId, { mode: 'post', comment: 'Det behövs nu' }, as('olle'));
       const view = await taskView(taskId, as('erik'));
       assert.strictEqual(view.status, 'open');
@@ -280,36 +293,15 @@ describe('todo: routines and tasks', function () {
       assert.deepStrictEqual(routine.tasks.rows.slice(0, 1).map((c) => [c.taskId, c.status]), [[taskId, 'open']]);
       assert.ok(routine.tasks.rows[0].byName, 'who posted it is named');
       assert.ok(!routine.actions.includes('post'), 'posted once, not again');
-      await rejects(taskFromRoutine(routineId, { mode: 'post' }, as('erik')), 'not-allowed');
-      // Ta on the routine takes the posted task, no new one.
-      const count = await Tasks.find({ routineId }).countAsync();
-      assert.strictEqual(await taskFromRoutine(routineId, { mode: 'take' }, as('erik')), taskId);
-      assert.strictEqual(await Tasks.find({ routineId }).countAsync(), count);
+      await rejects(taskFromRoutine(routineId, { mode: 'post' }, as('erik')), 'underway');
+      // Not Ta or Gjort on the routine: the posted task, where its page points.
+      assert.deepStrictEqual(routine.underway, { taskId, status: 'open' });
+      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'underway');
+      await rejects(taskFromRoutine(routineId, { mode: 'done' }, as('erik')), 'underway');
+      await actOnTask(taskId, 'take', {}, as('erik'));
       // Released, a posted one stays open.
       await actOnTask(taskId, 'release', {}, as('erik'));
       assert.strictEqual((await Tasks.findOneAsync(taskId)).status, 'open');
-      await actOnTask(taskId, 'close', {}, as('anna'));
-    });
-
-    it('let their group post a task of them with fields of its own, which is another thing to do', async function () {
-      const taskId = await taskFromRoutine(routineId, { mode: 'post', fields: { name: 'Sopa extra före öppet hus', resultPhoto: 'required' } }, as('anna'));
-      const view = await taskView(taskId, as('olle'));
-      assert.strictEqual(view.status, 'open');
-      assert.strictEqual(view.name, 'Sopa extra före öppet hus');
-      assert.strictEqual(view.estimate, '15m');
-      // Gjort on the routine is the routine done, not the special task.
-      const doneId = await taskFromRoutine(routineId, { mode: 'done' }, as('olle'));
-      assert.notStrictEqual(doneId, taskId);
-      assert.strictEqual((await Tasks.findOneAsync(taskId)).status, 'open');
-      // Nor does it stop the routine being posted as it is, or taken.
-      const routine = await routineView(routineId, as('olle'));
-      assert.ok(routine.actions.includes('post'));
-      await actOnTask(taskId, 'take', {}, as('erik'));
-      assert.strictEqual(await routineLocked(routineId), false, 'the special task taken does not lock the routine');
-      const takenId = await taskFromRoutine(routineId, { mode: 'take' }, as('olle'));
-      assert.notStrictEqual(takenId, taskId);
-      assert.strictEqual(await routineLocked(routineId), true);
-      await actOnTask(takenId, 'release', {}, as('olle'));
       await actOnTask(taskId, 'close', {}, as('anna'));
     });
 

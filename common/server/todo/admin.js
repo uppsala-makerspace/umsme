@@ -61,7 +61,7 @@ export const adminDetail = async (kind, id, actor) => {
     const lookup = await lookupFor([routine]);
     return {
       actions: await actionsOnRoutine(routine, actor, state),
-      locked: state.locked,
+      underway: state.underway,
       createdByName: lookup.members.get(routine.createdByMemberId) || null,
       contactName: lookup.members.get(routine.contactMemberId) || null,
       imageUrl: todoImageUrl('routine', routine),

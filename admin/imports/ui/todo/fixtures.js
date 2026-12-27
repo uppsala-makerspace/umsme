@@ -36,7 +36,7 @@ export const taskRows = [
 ];
 
 export const routineDetail = {
-  actions: ['edit', 'archive', 'comment'], locked: true, createdByName: 'Alice Andersson', contactName: null, imageUrl: null, taskCount: 2,
+  actions: ['edit', 'archive', 'comment'], underway: { taskId: 't1', status: 'inProgress' }, createdByName: 'Alice Andersson', contactName: null, imageUrl: null, taskCount: 2,
   tasks: { rows: [{ taskId: 't1', status: 'toConfirm', byName: 'Bertil Berg', at: at(18, 15) }, { taskId: 't3', status: 'done', byName: 'Alice Andersson', at: at(12, 11) }], more: false },
   log: [
     { _id: 'l1', type: 'published', at: at(1, 10), memberName: 'Alice Andersson', to: 'published', fields: [] },

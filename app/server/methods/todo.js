@@ -183,12 +183,11 @@ Meteor.methods({
   },
 
   /** Take a routine (Ta), report it done (Gjort), or post a task of it for anyone. */
-  "todo.fromRoutine": async (routineId, mode, payload, fields) => {
+  "todo.fromRoutine": async (routineId, mode, payload) => {
     check(routineId, String);
     check(mode, String);
     check(payload, Payload);
-    check(fields, Match.Maybe(TodoFields));
-    return taskFromRoutine(routineId, { mode, fields: fields || {}, ...(payload || {}) }, await caller());
+    return taskFromRoutine(routineId, { mode, ...(payload || {}) }, await caller());
   },
 
   // --- Routines --------------------------------------------------------------

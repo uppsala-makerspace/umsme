@@ -83,6 +83,7 @@ export const READ_ONLY_METHODS = new Set([
   "todo.routine",
   "todo.routineTasks",
   "todo.section",
+  "activities.section",
   "todo.choices",
   "todo.contactChoices",
 
@@ -93,7 +94,6 @@ export const READ_ONLY_METHODS = new Set([
   "groups.lookupMemberNumber",
   "workshops.list",
   "workshops.getDetails",
-  "workshops.upcomingEvents",
   "storage.member.getState",
 ]);
 

@@ -545,7 +545,7 @@ export const buildDemo = async ({ random, people, now }) => {
   // One of Maja's own, done this week.
   await makeTask({ routine: sweep, status: 'done', createdByMemberId: maja, createdAt: days(-2), doneBy: maja, doneAt: days(-2), log: [['done', maja, days(-2)]] });
 
-  // Open: of their own and one posted from a routine with a name of its own.
+  // Open: of their own, one an extra sweep before the open house.
   await makeTask({
     groupId: premisesGroup, spaceId: spaces.big, name: 'Byta lampa i entrén', estimate: '30m', level: 'anyone',
     instruction: 'Lysröret ovanför ytterdörren har gått. Nya rör finns i förrådet; stegen står i stora rummet.',
@@ -562,7 +562,9 @@ export const buildDemo = async ({ random, people, now }) => {
     log: [['published', leader, days(-14)]],
   });
   await makeTask({
-    routine: sweep, name: 'Sopa inför öppet hus', status: 'open', createdByMemberId: leader, createdAt: days(-1),
+    ...wood, name: 'Sopa inför öppet hus', estimate: '15m', level: 'anyone',
+    instruction: 'Öppet hus på lördag: sopa hela träverkstaden och torka av hyvelbänkarna.',
+    status: 'open', createdByMemberId: leader, createdAt: days(-1),
     log: [['published', leader, days(-1)]],
   });
 
@@ -884,7 +886,8 @@ export const buildDemo = async ({ random, people, now }) => {
   // --- The fake door lock (settings "lockApi": "fake") -------------------
   // Most lab members with the right end date and some door openings; a few
   // a month short, a few invited without an account yet.
-  const lockMembers = pickMembers(labMembers, 30, [personas.member._id, personas.discounted._id]);
+  // The lock knows one by email: a child added without one has no account.
+  const lockMembers = pickMembers(labMembers.filter((m) => m.email), 30, [personas.member._id, personas.discounted._id]);
   await makeFakeLock([
     { member: personas.member, visits: [1, 3, 8, 15, 30] },
     { member: personas.discounted, end: -30 },

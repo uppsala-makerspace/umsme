@@ -9,7 +9,7 @@ import Loader from "../../../components/Loader";
 import { localized } from "/imports/common/lib/groupRules";
 import { Badges } from "../components/TodoRow";
 import { PhotoField } from "../components/Dialogs";
-import { estimateText, levelText, dateTime, whenText, statusText } from "../components/format";
+import { estimateText, levelText, dateTime, whenText, statusText, itemPath } from "../components/format";
 import { ChevronRightIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 
 // The handlings shown as buttons, in this order; the first that is there is
@@ -56,7 +56,7 @@ const RoutineTaskCard = ({ task }) => {
   const who = task.status !== "closed" && `todoTaskBy_${task.status}`;
   return (
     <li>
-      <Link to={`/todo/task/${task.taskId}`}
+      <Link to={itemPath({ kind: "task", _id: task.taskId })}
         className="flex items-center gap-3 px-3 py-2 rounded-lg border border-gray-200 bg-surface no-underline text-inherit hover:border-gray-300">
         <span className="flex-1 min-w-0">
           <span className={`block text-sm font-semibold ${TASK_STEP_TONES[task.status] || "text-gray-800"}`}>{statusText(t, task.status)}</span>
@@ -110,7 +110,8 @@ CommentForm.propTypes = { busy: PropTypes.bool, onComment: PropTypes.func.isRequ
 
 /**
  * A routine's or a task's page: at the top its name, who has it now and the
- * handlings one may take; then cards, as on the pages of activities, a
+ * handlings one may take (for a routine with a task under way, where that
+ * task is instead); then cards, as on the pages of activities, a
  * task's banded in sand and a routine's in grey: how to do it (steps numbered, what done means set apart), the
  * facts as a table, a routine's tasks, three at first and ten more at a time, and the log, where
  * those involved may write a line.
@@ -153,7 +154,7 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
   const groupName = localized(data.groupName, lang);
   // The facts, label and value, in a table rather than each under a heading.
   const facts = [
-    data.routineId && data.routineName && [t("todoRoutine"), <Link to={`/todo/routine/${data.routineId}`}>{data.routineName}&nbsp;→</Link>],
+    data.routineId && data.routineName && [t("todoRoutine"), <Link to={itemPath({ kind: "routine", _id: data.routineId })}>{data.routineName}&nbsp;→</Link>],
     where.length > 0 && [t("todoWhere"), <span className="flex flex-col gap-1">{where}</span>],
     [t("todoResponsible"), groupName && data.groupId ? <Link to={`/groups/${data.groupId}`}>{groupName}&nbsp;→</Link> : t("todoNoGroup")],
     data.contactName && [t("todoContact"), data.contactName],
@@ -185,6 +186,15 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
       {notice && <p className="text-sm rounded bg-green-50 border border-green-200 text-green-800 p-2" role="status">{notice}</p>}
       {(actionError || error) && <p className="text-sm text-red-600" role="alert">{actionError || error}</p>}
 
+      {/* A routine with a task under way: that task is what one takes or does. */}
+      {data.kind === "routine" && data.underway && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 mb-4 p-3 rounded-lg bg-white border border-gray-200 text-sm">
+          <span className="flex-1 min-w-0">{t(`todoUnderway_${data.underway.status}`)}</span>
+          <Link to={itemPath({ kind: "task", _id: data.underway.taskId })} className="font-semibold text-brand-green no-underline hover:underline whitespace-nowrap">
+            {t("todoUnderwayLink")}&nbsp;→
+          </Link>
+        </p>
+      )}
       {(buttons.length > 0 || whyNot.length > 0) && (
         <div className="mt-3 mb-4">
           <div className="flex flex-wrap items-center gap-2">
