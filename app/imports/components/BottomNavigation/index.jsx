@@ -20,9 +20,9 @@ import { MemberInfoContext } from "/imports/context/MemberInfoContext";
 // Certificates moved to the hamburger menu when Workshops took its tab slot
 // (certificates are also reachable from each workshop's page), and the
 // Google calendar when the activities' events took its slot and its name.
-// The activities themselves are a card on the home page. The map moved to
-// the hamburger menu when Att göra took its slot (it is also on every
-// workshop's page).
+// The activities themselves are a card on the home page. The map moved out
+// when Att göra took its slot: a button on Verkstäder, and on every
+// workshop's page.
 const navItems = [
   { path: "/", labelKey: "navHome", OutlineIcon: HomeOutline, SolidIcon: HomeSolid, exact: true },
   { path: "/unlock", labelKey: "navDoors", OutlineIcon: LockOutline, SolidIcon: LockSolid },

@@ -40,9 +40,14 @@ const Account = ({
           </Button>
         </Link>
       )}
-      <Link to="/account/emails" className="w-full block no-underline text-center">
-        <Button variant="secondary" fullWidth>{t("emailsLink")}</Button>
-      </Link>
+      {/* What used to be the menu's own: the profile, purchases and the liability agreement. */}
+      <div className="flex flex-col gap-2">
+        {[["/profile", "myProfile"], ["/account/emails", "emailsLink"], ["/purchases", "storeMyPurchases"], ["/liability", "liability"]].map(([to, label]) => (
+          <Link key={to} to={to} className="w-full block no-underline text-center">
+            <Button variant="secondary" fullWidth>{t(label)}</Button>
+          </Link>
+        ))}
+      </div>
       <div className="flex flex-col gap-3">
         {member.infamily && paying && (
           <div className="flex flex-col gap-1">

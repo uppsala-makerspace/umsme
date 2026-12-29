@@ -163,11 +163,16 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
   ].filter(Boolean);
 
   let who = null;
-  if (data.status === "inProgress" && data.takenByName) who = t("todoTakenBy", { name: data.takenByName });
-  if (data.status === "toConfirm" && data.doneByName) who = t("todoDoneByWaiting", { name: data.doneByName });
-  if (data.status === "done") who = t("todoDoneByAt", { name: data.doneByName || "", at: dateTime(data.doneAt) });
+  // Who has it or did it, "you" when it is one's own (`mine`).
+  const { mine } = data;
+  if (data.status === "inProgress" && (mine || data.takenByName)) who = mine ? t("todoTakenByYou") : t("todoTakenBy", { name: data.takenByName });
+  if (data.status === "toConfirm" && (mine || data.doneByName)) who = mine ? t("todoDoneByYouWaiting") : t("todoDoneByWaiting", { name: data.doneByName });
+  if (data.status === "done") {
+    who = mine ? t("todoDoneByYouAt", { at: dateTime(data.doneAt) }) : t("todoDoneByAt", { name: data.doneByName || "", at: dateTime(data.doneAt) });
+  }
   if (data.status === "proposed") {
-    who = data.selfAssign ? t("todoProposedBySelf", { name: data.createdByName || "" }) : t("todoProposedBy", { name: data.createdByName || "" });
+    if (mine) who = data.selfAssign ? t("todoProposedByYouSelf") : t("todoProposedByYou");
+    else who = data.selfAssign ? t("todoProposedBySelf", { name: data.createdByName || "" }) : t("todoProposedBy", { name: data.createdByName || "" });
   }
 
   return (
@@ -175,12 +180,13 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
       {data.imageUrl && <img src={data.imageUrl} alt="" className="w-full h-48 object-cover rounded-lg mt-2" />}
       <h1 className="text-2xl font-bold mt-2 mb-1">{data.name}</h1>
       {/* How long and which level, its badges at the right of the same line;
-          its step only where no line below says who has it or did it. */}
+          its step only where no line below says who has it or did it, but
+          in progress always, as its row has it. */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <span className="text-sm text-gray-600">
           {[estimateText(t, data.estimate), levelText(t, data.level)].filter(Boolean).join(" · ")}
         </span>
-        <span className="flex flex-wrap justify-end gap-2 ml-auto"><Badges row={data} showStatus={!who} /></span>
+        <span className="flex flex-wrap justify-end gap-2 ml-auto"><Badges row={data} showStatus={!who || data.status === "inProgress"} /></span>
       </div>
       {who && <p className="text-sm font-semibold mt-0 mb-2">{who}</p>}
       {notice && <p className="text-sm rounded bg-green-50 border border-green-200 text-green-800 p-2" role="status">{notice}</p>}

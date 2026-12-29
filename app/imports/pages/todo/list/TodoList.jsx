@@ -30,7 +30,7 @@ const matchesSearch = (row, needle) => !needle || (row.name || "").toLowerCase()
 const sectionsOf = (view, rows, t) => {
   if (view === "mine") {
     return MINE_STEPS
-      .map((step) => ({ key: step, heading: statusText(t, step), rows: rows.filter((r) => r.status === step) }))
+      .map((step) => ({ key: step, heading: step === "done" ? t("todoView_done") : statusText(t, step), rows: rows.filter((r) => r.status === step) }))
       .filter((s) => s.rows.length);
   }
   if (view === "done") {

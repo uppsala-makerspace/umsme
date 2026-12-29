@@ -27,7 +27,7 @@ test.describe('Switch user', () => {
   test('is not offered to a member with the admin role', async ({ page }) => {
     await openAs(page, 'admin');
     await openMenu(page);
-    await expect(page.getByRole('link', { name: en.myAccount })).toBeVisible();
+    await expect(page.getByRole('link', { name: en.menuAccount })).toBeVisible();
     await expect(switchUserLink(page)).toHaveCount(0);
   });
 
@@ -49,7 +49,7 @@ test.describe('Switch user', () => {
     // The member's own view: their name, their menu, no switch-user entry.
     await expect(page.getByText(/Bertil/).first()).toBeVisible();
     await openMenu(page);
-    await expect(page.getByRole('link', { name: en.myAccount })).toBeVisible();
+    await expect(page.getByRole('link', { name: en.menuAccount })).toBeVisible();
     await expect(switchUserLink(page)).toHaveCount(0);
     await page.keyboard.press('Escape');
 

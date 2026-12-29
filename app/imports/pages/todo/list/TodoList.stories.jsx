@@ -24,7 +24,7 @@ export default {
   },
 };
 
-export const All = { args: { view: "all", rows: [sawdust, sandpaper, trash, lens, shelf, waiting, proposal] } };
+export const All = { args: { view: "all", rows: [sawdust, sandpaper, trash, lens, shelf, mineTaken, waiting, proposal] } };
 export const Open = { args: { view: "open", mayCreate: true, rows: [sawdust, sandpaper], notice: "Tömma spånsugen ligger nu under Mina." } };
 export const Routines = { args: { view: "routines", mayCreate: true, rows: [trash, lens, paperPosted, sandpaperTaken] } };
 export const Mine = { args: { view: "mine", rows: [mineTaken, waiting, proposal, draft, doneToday] } };

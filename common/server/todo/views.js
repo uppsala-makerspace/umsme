@@ -78,6 +78,22 @@ const namesFor = async (items, groupWorkshops) => ({
   certificates: await namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
 });
 
+/**
+ * Whether an item is the member's own in its step: a draft or proposal they
+ * wrote, a task they have taken, or one they did (waiting or done).
+ */
+const mineOf = (item, memberId) => {
+  if (!memberId) return false;
+  switch (item.status) {
+    case 'draft':
+    case 'proposed': return item.createdByMemberId === memberId;
+    case 'inProgress': return item.takenByMemberId === memberId;
+    case 'toConfirm':
+    case 'done': return item.doneByMemberId === memberId;
+    default: return false;
+  }
+};
+
 /** An item as a row of the list: what it is, where, and what one may do with it. */
 const rowOf = (item, kind, lookup, actions, underway = null) => ({
   _id: item._id,
@@ -219,9 +235,10 @@ export const listView = async (view, actor, filters = {}) => {
   const lookup = await lookupFor(entries.map((e) => e.item));
   const rows = [];
   for (const { item, kind, underway } of entries) {
-    rows.push(kind === 'task'
+    const row = kind === 'task'
       ? rowOf(item, kind, lookup, await actionsOnTask(item, actor))
-      : rowOf(item, kind, lookup, await actionsOnRoutine(item, actor, { underway }), underway));
+      : rowOf(item, kind, lookup, await actionsOnRoutine(item, actor, { underway }), underway);
+    rows.push({ ...row, mine: mineOf(item, actor.memberId) });
   }
   return { rows, more };
 };
@@ -348,6 +365,7 @@ export const taskView = async (taskId, actor) => {
   const managesIt = await manages(actor, resolved.groupId);
   return {
     ...rowOf(resolved, 'task', lookup, actions),
+    mine: mineOf(resolved, actor.memberId),
     ...detailOf(resolved, lookup),
     own: task,
     routineName: routine?.name || null,
@@ -427,6 +445,7 @@ export const routineView = async (routineId, actor) => {
   const managesIt = await manages(actor, routine.groupId);
   return {
     ...rowOf(routine, 'routine', lookup, actions, state.underway),
+    mine: mineOf(routine, actor.memberId),
     ...detailOf(routine, lookup),
     own: routine,
     spaceMap: await spaceMapOf(routine.spaceId),

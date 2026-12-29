@@ -39,7 +39,7 @@ export const MustBeConfirmed = {
 };
 export const Taken = {
   args: {
-    data: { ...taskPage, routineId: "r3", routineName: "Inventera slippapper", status: "inProgress", takenByName: "Maja Medlem", actions: ["complete", "release", "comment"] },
+    data: { ...taskPage, routineId: "r3", routineName: "Inventera slippapper", status: "inProgress", takenByName: "Maja Medlem", mine: true, actions: ["complete", "release", "comment"] },
     notice: "Inventera slippapper ligger nu under Mina.",
   },
 };
@@ -48,11 +48,11 @@ export const Proposal = {
 };
 export const OwnProposal = {
   args: {
-    data: { ...taskPage, status: "proposed", createdByName: "Maja Medlem", manages: false, actions: ["withdraw", "comment"], whyNot: ["editProposed"], log: [] },
+    data: { ...taskPage, status: "proposed", createdByName: "Maja Medlem", mine: true, manages: false, actions: ["withdraw", "comment"], whyNot: ["editProposed"], log: [] },
   },
 };
 export const NotForMe = {
   args: { data: { ...taskPage, status: "open", doneByName: null, manages: false, actions: [], whyNot: ["takeRequirements"], requiredCertificateName: { sv: "Bandsåg" } } },
 };
-export const NotFound = { args: { data: null, error: "Ärendet finns inte." } };
+export const NotFound = { args: { data: null, error: "Uppgiften finns inte." } };
 export const Loading = { args: { loading: true } };

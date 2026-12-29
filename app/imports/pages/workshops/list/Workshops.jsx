@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
-import { QueueListIcon, Squares2X2Icon } from "@heroicons/react/24/outline";
+import { QueueListIcon, Squares2X2Icon, MapIcon } from "@heroicons/react/24/outline";
+import { Link } from "react-router-dom";
 import MainContent from "../../../components/MainContent";
 import Loader from "../../../components/Loader";
 import Input from "../../../components/Input";
@@ -129,6 +130,11 @@ const Workshops = ({ loading, workshops, initialKind }) => {
         >
           <ToggleIcon className="w-6 h-6" aria-hidden="true" />
         </button>
+        {/* The map of the premises, where the workshops are. */}
+        <Link to="/map" aria-label={t("navMap")} title={t("navMap")}
+          className="flex-shrink-0 p-2.5 rounded bg-white border border-gray-200 text-gray-600 hover:bg-gray-50">
+          <MapIcon className="w-6 h-6" aria-hidden="true" />
+        </Link>
       </div>
 
       {ofKind.length === 0 ? (

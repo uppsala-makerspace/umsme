@@ -51,6 +51,9 @@ export default ({ defaultPage, onChangeDefaultPage }) => {
           >
             {t("notificationSettings")}
           </Button>
+          <Button variant="secondary" fullWidth className="mt-2" onClick={() => navigate("/install")}>
+            {t("installApp")}
+          </Button>
         </section>
       </div>
     </MainContent>

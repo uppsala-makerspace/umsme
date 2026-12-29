@@ -153,6 +153,18 @@ describe('todo: routines and tasks', function () {
         ['proposed', 'approved', 'took', 'completed', 'returned', 'comment', 'completed', 'confirmed']);
     });
 
+    it('marks a row as one’s own: taken, then done and waiting', async function () {
+      const name = `${prefix}Min egen`;
+      const id = await createTask(complete({ groupId: activityGroup, name, confirmation: 'after' }), { mode: 'self' }, as('anna'));
+      const rowFor = async (who) => (await listView('all', as(who), { search: 'Min egen' })).rows.find((r) => r._id === id);
+      assert.strictEqual((await rowFor('anna')).mine, true, 'taken by anna');
+      assert.strictEqual((await rowFor('olle')).mine, false, 'not olle’s');
+      await actOnTask(id, 'complete', {}, as('anna'));
+      assert.strictEqual((await rowFor('anna')).mine, true, 'done by anna, waiting');
+      assert.strictEqual((await taskView(id, as('anna'))).mine, true);
+      assert.strictEqual((await taskView(id, as('olle'))).mine, false);
+    });
+
     it('gives an approved proposal to its proposer when they want to do it', async function () {
       const id = await createTask({ ...complete({ groupId: steering }), selfAssign: true }, { mode: 'propose' }, as('olle'));
       await actOnTask(id, 'approve', {}, as('anna'));

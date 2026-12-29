@@ -12,7 +12,7 @@ export const ReportError = { args: { name: "Tömma spånsugen", photo: "optional
 export const Return = {
   render: (args) => (
     <ActionDialog {...args} title="Komplettera" confirmLabel="Komplettera" commentRequired
-      text="Säg vad som saknas. Ärendet går tillbaka till den som gjorde det." />
+      text="Säg vad som saknas. Uppgiften går tillbaka till den som gjorde den." />
   ),
 };
 

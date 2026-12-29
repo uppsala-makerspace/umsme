@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { MemberInfoContext } from "/imports/context/MemberInfoContext";
 import { AppDataContext } from "/imports/context/AppDataContext";
+import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 
 export const HamburgerMenu = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -45,6 +46,36 @@ export const HamburgerMenu = () => {
     });
   };
 
+  // Under headings: what is one's own, what there is to find, and the app
+  // itself; the heading says "mine", so the items do not (Konto, Hyllplats).
+  // The profile, purchases and the liability agreement are on Mitt
+  // konto, installing among the settings, the map on Verkstäder.
+  const sections = [
+    ...(canImpersonate ? [{ heading: "menuAdmin", items: [{ to: "/impersonate", label: "impersonationMenu" }] }] : []),
+    ...(!hasMember ? [] : [
+      {
+        heading: "menuMine",
+        items: [
+          { to: "/account", label: "menuAccount" },
+          { to: "/messages", label: "messages" },
+          { to: "/certificates", label: "certificates" },
+          { to: "/storage", label: "menuBox" },
+          ...(expensesAllowed ? [{ to: "/expenses", label: "expenses" }] : []),
+        ],
+      },
+      {
+        heading: "menuDiscover",
+        items: [
+          { to: "/groups", label: "groups" },
+          { to: "/tool", label: "menuTools" },
+          { to: "/store", label: "store" },
+          { href: "https://tutorial.uppsalamakerspace.se", label: "tutorials" },
+        ],
+      },
+    ]),
+    { heading: "menuApp", items: hasMember ? [{ to: "/settings", label: "settings" }, { to: "/contact", label: "contactUs" }] : [] },
+  ];
+
   return (
     <>
       {isOpen && (
@@ -64,73 +95,37 @@ export const HamburgerMenu = () => {
           {isOpen ? "✖" : "☰"}
         </button>
         <ul className={`${isOpen
-          ? "block absolute top-full left-0 bg-white border border-gray-200 rounded shadow-md py-2 list-none min-w-[200px] z-[200]"
+          ? "block absolute top-full left-0 bg-white border border-gray-200 rounded shadow-md py-2 list-none min-w-[220px] max-h-[calc(100svh-4rem)] overflow-y-auto z-[200]"
           : "hidden"
         }`}>
-          {[
-            ...(canImpersonate ? [{ to: "/impersonate", label: "impersonationMenu" }] : []),
-            ...(!hasMember ? [] : [
-              { to: "/account", label: "myAccount" },
-              { to: "/profile", label: "myProfile" },
-              { to: "/messages", label: "messages" },
-              { to: "/certificates", label: "certificates" },
-              { to: "/map", label: "navMap" },
-              { to: "/groups", label: "groups" },
-              { to: "/tool", label: "viewTools" },
-              { to: "/storage", label: "myBox" },
-              { to: "/store", label: "store" },
-              { to: "/purchases", label: "storeMyPurchases" },
-              ...(expensesAllowed ? [{ to: "/expenses", label: "expenses" }] : []),
-              { to: "/liability", label: "liability" },
-              { to: "/install", label: "installApp" },
-              { to: "/settings", label: "settings" },
-              { to: "/contact", label: "contactUs" },
-            ]),
-          ].flatMap(({ to, label }) => {
-            const item = (
-              <li key={to} className="text-lg font-bold mx-4 my-2 cursor-pointer">
-                {location.pathname === to ? (
-                  <span className="text-brand-green cursor-default">{t(label)}</span>
-                ) : (
-                  <Link to={to} className="no-underline text-black">{t(label)}</Link>
+          {sections.map(({ heading, items }, i) => (
+            <li key={heading} className={i > 0 ? "mt-2 pt-2 border-t border-gray-200" : ""}>
+              <span className="block mx-4 mt-1 mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">{t(heading)}</span>
+              <ul className="list-none p-0 m-0">
+                {items.map(({ to, href, label }) => (
+                  <li key={to || href} className="text-lg font-bold mx-4 my-2 cursor-pointer">
+                    {href ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="no-underline text-black inline-flex items-center gap-2">
+                        {t(label)}
+                        <ArrowTopRightOnSquareIcon className="w-4 h-4 text-gray-500" aria-hidden="true" />
+                      </a>
+                    ) : location.pathname === to ? (
+                      <span className="text-brand-green cursor-default">{t(label)}</span>
+                    ) : (
+                      <Link to={to} className="no-underline text-black">{t(label)}</Link>
+                    )}
+                  </li>
+                ))}
+                {heading === "menuApp" && (
+                  <li className="text-lg font-bold mx-4 my-2 cursor-pointer">
+                    <button onClick={handleLogout} className="all-unset text-black cursor-pointer bg-transparent border-none p-0 font-bold text-lg">
+                      {t("logout")}
+                    </button>
+                  </li>
                 )}
-              </li>
-            );
-            if (to !== "/tool") return item;
-            return [
-              item,
-              <li key="tutorials" className="text-lg font-bold mx-4 my-2 cursor-pointer">
-                <a
-                  href="https://tutorial.uppsalamakerspace.se"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="no-underline text-black inline-flex items-center gap-2"
-                >
-                  {t("tutorials")}
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth={1.5}
-                    stroke="currentColor"
-                    className="w-4 h-4 text-gray-500"
-                    aria-hidden="true"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
-                    />
-                  </svg>
-                </a>
-              </li>,
-            ];
-          })}
-          <li className="text-lg font-bold mx-4 my-2 cursor-pointer">
-            <button onClick={handleLogout} className="all-unset text-black cursor-pointer bg-transparent border-none p-0 font-bold text-lg">
-              {t("logout")}
-            </button>
-          </li>
+              </ul>
+            </li>
+          ))}
         </ul>
       </nav>
     </>

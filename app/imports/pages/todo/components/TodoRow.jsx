@@ -16,6 +16,7 @@ export const Badge = ({ tone = "outline", children }) => {
     grey: "text-gray-600 border-gray-400",
     done: "text-gray-600 bg-gray-100 border-gray-100",
     amber: "text-amber-800 bg-amber-50 border-amber-300",
+    progress: "text-white bg-sky-700 border-sky-700",
   };
   return (
     <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${tones[tone]}`}>
@@ -33,14 +34,16 @@ Badge.propTypes = { tone: PropTypes.string, children: PropTypes.node };
  */
 export const Badges = ({ row, showStatus = true, showConfirmation = true }) => {
   const { t } = useTranslation();
-  const tones = { draft: "grey", proposed: "amber", inProgress: "grey", toConfirm: "amber", done: "done", closed: "done", archived: "done" };
+  const tones = { draft: "grey", proposed: "amber", inProgress: "progress", toConfirm: "amber", done: "done", closed: "done", archived: "done" };
   return (
     <>
       {row.kind === "routine" && <Badge tone="dark">{t("todoRoutine")}</Badge>}
       {row.kind === "task" && row.routineId && (
         <Badge tone="darkOutline"><ArrowPathIcon className="w-3 h-3" aria-hidden="true" />{t("todoFromRoutine")}</Badge>
       )}
-      {showStatus && tones[row.status] && <Badge tone={tones[row.status]}>{statusText(t, row.status, row.kind)}</Badge>}
+      {showStatus && tones[row.status] && (
+        <Badge tone={tones[row.status]}>{row.status === "inProgress" ? t("todoInProgressPill") : statusText(t, row.status, row.kind)}</Badge>
+      )}
       {showConfirmation && confirmedAfter(row) && (
         <Badge>{t("todoConfirmationBadge")}</Badge>
       )}
@@ -83,11 +86,18 @@ RowButton.propTypes = { row: PropTypes.object.isRequired, busy: PropTypes.bool, 
  * to be confirmed), in place of the row's button: one takes or does that
  * task, not the routine. A link to it.
  */
+// In progress in the colour a row in progress has, the others grey.
+const PILL_TONES = {
+  open: "border-gray-400 text-gray-700 hover:bg-gray-50",
+  inProgress: "border-sky-700 text-sky-800 hover:bg-sky-50",
+  toConfirm: "border-amber-300 text-amber-800 bg-amber-50",
+};
+
 export const UnderwayLink = ({ underway, className = "" }) => {
   const { t } = useTranslation();
   return (
     <Link to={itemPath({ kind: "task", _id: underway.taskId })}
-      className={`flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full border border-gray-400 text-gray-700 no-underline whitespace-nowrap hover:bg-gray-50 ${className}`}>
+      className={`flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full border no-underline whitespace-nowrap ${PILL_TONES[underway.status] || PILL_TONES.open} ${className}`}>
       {t(`todoUnderwayPill_${underway.status}`)}&nbsp;→
     </Link>
   );
@@ -101,8 +111,24 @@ UnderwayLink.propTypes = { underway: PropTypes.shape({ taskId: PropTypes.string,
  * (for a routine with a task under way, where that task is instead).
  * `highlight`, the one just written, is framed in green and scrolled to.
  */
-// The steps a row names before its other words, those that ask something in yellow.
-const ROW_STEPS = { draft: "text-gray-700", proposed: "text-amber-700", inProgress: "text-gray-700", toConfirm: "text-amber-700", closed: "text-gray-700", archived: "text-gray-700" };
+// The steps a row names before its other words, those that ask something in
+// yellow; one in progress, whoever does it, is a filled pill instead.
+const ROW_STEPS = { draft: "text-gray-700", proposed: "text-amber-700", toConfirm: "text-amber-700", closed: "text-gray-700", archived: "text-gray-700" };
+
+/**
+ * Who has it or did it, for the line under its name: "you" when it is one's
+ * own (`mine`), else the name. Null where the line says where instead.
+ */
+const whoOf = (row, t) => {
+  if (row.status === "inProgress" && (row.mine || row.takenByName)) {
+    return row.mine ? t("todoTakenByYou") : t("todoTakenBy", { name: row.takenByName });
+  }
+  if (row.status === "toConfirm" && (row.mine || row.doneByName)) {
+    return row.mine ? t("todoDoneByYou") : t("todoDoneBy_name", { name: row.doneByName });
+  }
+  if (row.status === "done") return [row.mine ? t("todoYou") : row.doneByName, dateTime(row.doneAt)].filter(Boolean).join(" · ");
+  return null;
+};
 
 const TodoRow = ({ row, busy, onAction, highlight }) => {
   const { t, i18n } = useTranslation();
@@ -118,12 +144,17 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
   if (confirmedAfter(row)) {
     meta = [meta, t("todoConfirmationBadge")].filter(Boolean).join(" · ");
   }
-  if (row.status === "inProgress" && row.takenByName) meta = t("todoTakenBy", { name: row.takenByName });
-  if (row.status === "toConfirm" && row.doneByName) meta = t("todoDoneBy_name", { name: row.doneByName });
-  if (row.status === "done") meta = [row.doneByName, dateTime(row.doneAt)].filter(Boolean).join(" · ");
+  meta = whoOf(row, t) ?? meta;
+  // One's own draft or proposal says so in place of the step.
+  const own = row.mine && { draft: t("todoYourDraft"), proposed: t("todoProposedByYou") }[row.status];
   const step = ROW_STEPS[row.status];
+  const progress = row.status === "inProgress";
+  // What waits on one, a task one has taken, says "you" in red in every
+  // list, as the red number on Mina counts it (waitingOn).
+  const waitsOnMe = row.mine && progress;
+  const frame = highlight ? "border-2 border-brand-green" : "border-gray-200";
   return (
-    <li ref={ref} className={`flex items-center gap-3 mb-2 p-3 rounded-lg bg-white border ${highlight ? "border-2 border-brand-green" : "border-gray-200"}`}>
+    <li ref={ref} className={`flex items-center gap-3 mb-2 p-3 rounded-lg bg-white border ${frame}`}>
       {row.status === "done" && <CheckCircleIcon className="w-6 h-6 text-brand-green flex-shrink-0" aria-hidden="true" />}
       <Link to={itemPath(row)} className="flex-1 min-w-0 no-underline text-inherit">
         <span className="flex flex-wrap items-center gap-2">
@@ -131,9 +162,11 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
           <Badges row={row} showStatus={false} showConfirmation={false} />
         </span>
         <span className="block text-xs text-gray-500 mt-0.5">
-          {step && <span className={`font-semibold ${step}`}>{statusText(t, row.status, row.kind)}</span>}
+          {waitsOnMe && <span className="sr-only">{t("todoRowWaitsOnYou")}: </span>}
+          {progress && <span className="mr-1.5"><Badge tone="progress">{t("todoInProgressPill")}</Badge></span>}
+          {step && <span className={`font-semibold ${step}`}>{own || statusText(t, row.status, row.kind)}</span>}
           {step && meta && " · "}
-          {meta}
+          <span className={waitsOnMe ? "font-semibold text-red-600" : progress ? "font-semibold text-gray-700" : undefined}>{meta}</span>
         </span>
       {(row.requiredCertificateName || row.requiredGroupName) && (
           <span className="block text-xs text-gray-500 mt-0.5">
