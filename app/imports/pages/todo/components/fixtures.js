@@ -34,13 +34,20 @@ export const sandpaperTaken = row({
   actions: [], underway: { taskId: "t4", status: "inProgress" },
 });
 export const shelf = row({ _id: "t3", kind: "task", status: "inProgress", name: "Bygga ny hylla", estimate: "days", level: "own", takenByName: "Erik Ek", ...wood });
-export const mineTaken = row({ _id: "t4", kind: "task", status: "inProgress", routineId: "r3", name: "Inventera slippapper", estimate: "30m", level: "experienced", takenByName: "Maja Medlem", mine: true, ...wood, actions: ["complete", "release", "comment"] });
+// Shared: Erik took it, Bo helps; one may help too.
+export const sharedTaken = row({
+  _id: "t14", kind: "task", status: "inProgress", name: "Sortera virkesförrådet", estimate: "day", level: "anyone", sharing: "shared",
+  takenByName: "Erik Ek", helperNames: ["Bo Bas"], helperMemberIds: ["m-bo"], others: ["Erik Ek", "Bo Bas"], ...wood, actions: [],
+});
+// The same with oneself helping.
+export const sharedHelping = { ...sharedTaken, mine: true, helperNames: ["Bo Bas", "Maja Medlem"], helperMemberIds: ["m-bo", "m-maja"], others: ["Erik Ek", "Bo Bas"], actions: ["complete", "leave", "comment"] };
+export const mineTaken = row({ _id: "t4", kind: "task", status: "inProgress", routineId: "r3", name: "Inventera slippapper", estimate: "30m", level: "experienced", takenByName: "Maja Medlem", mine: true, others: [], ...wood, actions: ["complete", "release", "comment"] });
 export const waiting = row({
   _id: "t5", kind: "task", status: "toConfirm", name: "Köpa in slippapper", estimate: "1h", level: "experienced", confirmation: "after", doneByName: "Anna Andersson", doneAt: daysAgo(1), ...wood,
 });
 export const proposal = row({ _id: "t6", kind: "task", status: "proposed", name: "Ordna en byteshylla", estimate: "2h", level: "experienced", groupId: null, groupName: null, workshopId: null, workshopName: null });
 export const draft = row({ _id: "t7", kind: "task", status: "draft", name: "Fixa lådan med kablar", estimate: "30m", level: "anyone", mine: true, groupId: null, groupName: null, workshopId: null, workshopName: null });
-export const doneToday = row({ _id: "t8", kind: "task", status: "done", routineId: "r1", name: "Gå ut med soporna", estimate: "5m", level: "anyone", doneByName: "Maja Medlem", mine: true, doneAt: daysAgo(0), ...premises });
+export const doneToday = row({ _id: "t8", kind: "task", status: "done", routineId: "r1", name: "Gå ut med soporna", estimate: "5m", level: "anyone", doneByName: "Maja Medlem", mine: true, others: [], doneAt: daysAgo(0), ...premises });
 export const doneYesterday = row({ _id: "t9", kind: "task", status: "done", name: "Fylla på papper", estimate: "5m", level: "anyone", doneByName: "En medlem", doneAt: daysAgo(1), ...premises });
 export const doneEarlier = row({ _id: "t10", kind: "task", status: "done", name: "Tömma spånsugen", estimate: "15m", level: "anyone", doneByName: "Bo Bas", doneAt: daysAgo(6), ...wood });
 

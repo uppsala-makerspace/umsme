@@ -165,6 +165,34 @@ describe('todo: routines and tasks', function () {
       assert.strictEqual((await taskView(id, as('olle'))).mine, false);
     });
 
+    it('lets others help with a shared task: complete for all, release to a helper, leave', async function () {
+      await rejects(actOnTask(await createTask(complete({ groupId: activityGroup }), { mode: 'self' }, as('anna')), 'help', {}, as('olle')),
+        'not-allowed', 'one at a time');
+      const shared = complete({ groupId: activityGroup, sharing: 'shared', name: `${prefix}Sortera virket` });
+      const id = await createTask(shared, { mode: 'self' }, as('anna'));
+      await actOnTask(id, 'help', {}, as('olle'));
+      await actOnTask(id, 'help', {}, as('erik'));
+      await rejects(actOnTask(id, 'help', {}, as('olle')), 'not-allowed', 'already helping');
+      await actOnTask(id, 'leave', {}, as('erik'));
+      let task = await Tasks.findOneAsync(id);
+      assert.deepStrictEqual([task.takenByMemberId, task.helperMemberIds], [ids.anna, [ids.olle]]);
+      const row = (await listView('mine', as('olle'), { search: 'Sortera virket' })).rows.find((r) => r._id === id);
+      assert.deepStrictEqual([row.mine, row.others], [true, ['anna Testsson']]);
+      // Released, the helper goes on with it.
+      await actOnTask(id, 'release', {}, as('anna'));
+      task = await Tasks.findOneAsync(id);
+      assert.deepStrictEqual([task.status, task.takenByMemberId, task.helperMemberIds], ['inProgress', ids.olle, []]);
+      await actOnTask(id, 'help', {}, as('anna'));
+      // A helper says it is done, for both.
+      await actOnTask(id, 'complete', {}, as('anna'));
+      task = await Tasks.findOneAsync(id);
+      assert.deepStrictEqual([task.status, task.doneByMemberId, task.helperMemberIds], ['done', ids.anna, [ids.olle]]);
+      const done = (await listView('mine', as('olle'), { search: 'Sortera virket' })).rows.find((r) => r._id === id);
+      assert.strictEqual(done.mine, true, 'done by both');
+      assert.deepStrictEqual(await logTypes({ taskId: id }),
+        ['took', 'helped', 'helped', 'left', 'released', 'helped', 'completed']);
+    });
+
     it('gives an approved proposal to its proposer when they want to do it', async function () {
       const id = await createTask({ ...complete({ groupId: steering }), selfAssign: true }, { mode: 'propose' }, as('olle'));
       await actOnTask(id, 'approve', {}, as('anna'));

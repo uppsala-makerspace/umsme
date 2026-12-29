@@ -5,7 +5,7 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
-  taskActions, resolveTask, saveMissing, publishMissing, photoRequired, completedStatus, approvedStatus, doneTimeError,
+  taskActions, resolveTask, saveMissing, publishMissing, photoRequired, completedStatus, approvedStatus, doneTimeError, workersOf,
 } from '/imports/common/lib/todoRules';
 import { todoChanges, changedFields, contactAllowed } from './fields';
 import { manages, meets } from './access';
@@ -249,6 +249,8 @@ export const setTaskImage = async (taskId, image, actor) => {
  *  - withdraw (back to a draft): a proposal, by the one who proposed it;
  *  - take, done (Gjort): an open task;
  *  - complete (Klar), release (Släpp): a task in progress, by the one who took it;
+ *    Klar also by one who helps, for them all;
+ *  - help (Hjälp till), leave (Sluta hjälpa till): a shared task in progress;
  *  - confirm, return (Komplettera): a task to be confirmed;
  *  - close: an open task or one in progress that is no longer needed.
  *
@@ -300,6 +302,22 @@ export const actOnTask = async (taskId, action, payload, actor) => {
     case 'take':
       await move(task, 'inProgress', { takenByMemberId: memberId, takenAt: new Date() });
       return log('took', 'inProgress');
+    case 'help': {
+      const n = await Tasks.updateAsync(
+        { _id: taskId, status: 'inProgress', takenByMemberId: { $ne: memberId } },
+        { $addToSet: { helperMemberIds: memberId }, $set: { updatedAt: new Date() } },
+      );
+      if (!n) throw conflict();
+      return log('helped', 'inProgress');
+    }
+    case 'leave': {
+      const n = await Tasks.updateAsync(
+        { _id: taskId, status: 'inProgress', helperMemberIds: memberId },
+        { $pull: { helperMemberIds: memberId }, $set: { updatedAt: new Date() } },
+      );
+      if (!n) throw conflict();
+      return log('left', 'inProgress');
+    }
     case 'done': {
       const done = await report(resolved, payload, `task-${taskId}-done-${Date.now()}`);
       await move(task, 'done', { doneByMemberId: memberId, doneAt: done.at });
@@ -308,12 +326,23 @@ export const actOnTask = async (taskId, action, payload, actor) => {
     case 'complete': {
       const done = await report(resolved, payload, `task-${taskId}-done-${Date.now()}`);
       const to = completedStatus(resolved);
-      await move(task, to, { doneByMemberId: memberId, doneAt: done.at }, to === 'done' ? { takenByMemberId: '', takenAt: '' } : {});
+      // Those who helped are kept, the one who took it among them when a
+      // helper said it was done, so that it is everyone's who did it.
+      const helpers = workersOf(task).filter((id) => id !== memberId);
+      await move(task, to,
+        { doneByMemberId: memberId, doneAt: done.at, ...(helpers.length ? { helperMemberIds: helpers } : {}) },
+        to === 'done' ? { takenByMemberId: '', takenAt: '' } : {});
       return log('completed', to, { comment: done.comment, ...done.image });
     }
     case 'release': {
       // A task taken from a routine was never posted: released, it is closed,
       // and the routine is there to be taken again.
+      // With others helping, the first of them goes on with it.
+      const [next, ...rest] = task.helperMemberIds || [];
+      if (next) {
+        await move(task, 'inProgress', { takenByMemberId: next, takenAt: new Date(), helperMemberIds: rest });
+        return log('released', 'inProgress');
+      }
       const posted = !task.routineId || !!(await TaskLog.findOneAsync({ taskId, type: 'published' }, { fields: { _id: 1 } }));
       const to = posted ? 'open' : 'closed';
       await move(task, to, {}, { takenByMemberId: '', takenAt: '' });
@@ -328,7 +357,7 @@ export const actOnTask = async (taskId, action, payload, actor) => {
       await move(task, 'inProgress', { takenByMemberId: task.doneByMemberId || task.takenByMemberId, takenAt: new Date() });
       return log('returned', 'inProgress');
     case 'close':
-      await move(task, 'closed', {}, { takenByMemberId: '', takenAt: '' });
+      await move(task, 'closed', {}, { takenByMemberId: '', takenAt: '', helperMemberIds: '' });
       return log('closed', 'closed');
     case 'comment': {
       if (!comment?.trim() && !payload?.image) throw new Meteor.Error('bad-value', 'A comment needs text or a photo');

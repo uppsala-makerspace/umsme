@@ -26,6 +26,57 @@ export const placeText = (row, lang) =>
 export const metaLine = (row, t, lang) =>
   [placeText(row, lang), estimateText(t, row.estimate), levelText(t, row.level)].filter(Boolean).join(" · ");
 
+/** Names as one says them: Anna; Anna och Bo; Anna, Bo och Erik; Anna, Bo och 2 till. */
+export const namesText = (t, names) => {
+  const [a, b, c] = names;
+  if (names.length <= 1) return a || "";
+  if (names.length === 2) return t("todoNamesTwo", { a, b });
+  if (names.length === 3) return t("todoNamesThree", { a, b, c });
+  return t("todoNamesMore", { a, b, count: names.length - 2 });
+};
+
+// The others on a row (`others` from the server, without oneself), or
+// everyone on it where the row does not say.
+const othersOf = (row) => row.others || [
+  row.status === "inProgress" ? row.takenByName : row.doneByName,
+  ...(row.helperNames || []),
+].filter(Boolean);
+
+/**
+ * Who has it or did it: "Du och Anna håller på", "Erik Ek håller på",
+ * "Gjord av dig". On its page (`page`) a done one says when, one to be
+ * confirmed that it waits. Null where no one is on it.
+ */
+export const peopleText = (t, row, { page = false } = {}) => {
+  const others = othersOf(row);
+  const names = namesText(t, others);
+  const { mine } = row;
+  // With oneself first: "Du, Erik och Bo"; as the object "dig, Erik och Bo".
+  const withYou = namesText(t, [t("todoYou"), ...others]);
+  const withYouObject = namesText(t, [t("todoYouObject"), ...others]);
+  if (!mine && !others.length) return null;
+  switch (row.status) {
+    case "inProgress":
+      if (mine) return others.length ? t("todoTakenByYouAnd", { names: withYou }) : t("todoTakenByYou");
+      return t("todoTakenBy", { name: names });
+    case "toConfirm":
+      if (mine && others.length) return t(page ? "todoDoneByYouAndWaiting" : "todoDoneByYouAnd", { names: withYouObject });
+      if (mine) return t(page ? "todoDoneByYouWaiting" : "todoDoneByYou");
+      return t(page ? "todoDoneByWaiting" : "todoDoneBy_name", { name: names });
+    case "done": {
+      const at = dateTime(row.doneAt);
+      if (page) {
+        if (mine && others.length) return t("todoDoneByYouAndAt", { names: withYouObject, at });
+        if (mine) return t("todoDoneByYouAt", { at });
+        return t("todoDoneByAt", { name: names, at });
+      }
+      return [mine ? withYou : names, at].filter(Boolean).join(" · ");
+    }
+    default:
+      return null;
+  }
+};
+
 /** A day and time the Swedish way: 2026-12-21 14:05. */
 export const dateTime = (date) => (date ? `${day(new Date(date))} ${clock(new Date(date))}` : "");
 

@@ -4,7 +4,7 @@ import { Spaces } from '/imports/common/collections/spaces';
 import { Certificates } from '/imports/common/collections/certificates';
 import { Members } from '/imports/common/collections/members';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
-import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARED_FIELDS } from '/imports/common/lib/todoRules';
+import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS, SHARED_FIELDS } from '/imports/common/lib/todoRules';
 import { text, setOrUnset } from '../groups/text';
 
 /**
@@ -62,6 +62,7 @@ export const todoChanges = async (fields, { inherit }) => {
     requiredGroupId: await exists(Groups, text(fields.requiredGroupId), 'group'),
     confirmation: oneOf(fields.confirmation, CONFIRMATIONS, 'confirmation', inherit ? null : 'none'),
     resultPhoto: oneOf(fields.resultPhoto, RESULT_PHOTOS, 'result photo', inherit ? null : 'none'),
+    sharing: oneOf(fields.sharing, SHARINGS, 'sharing', inherit ? null : 'single'),
   });
   if (!inherit) {
     setOrUnset(changes, { groupId: await exists(Groups, text(fields.groupId), 'group') });

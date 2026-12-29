@@ -7,7 +7,7 @@ import { resolveTask, saveMissing, publishMissing } from "./todoRules";
  */
 const TEXTS = [
   "name", "instruction", "doneMeans", "groupId", "spaceId", "estimate", "level",
-  "contactMemberId", "requiredCertificateId", "requiredGroupId", "confirmation", "resultPhoto",
+  "contactMemberId", "requiredCertificateId", "requiredGroupId", "confirmation", "resultPhoto", "sharing",
 ];
 
 /** The values of `doc` (its own, not resolved), or of a new one with `defaults`. */
@@ -19,6 +19,7 @@ export const todoValues = (doc, defaults = {}) => {
   if (!doc) {
     values.confirmation = values.confirmation || "none";
     values.resultPhoto = values.resultPhoto || "none";
+    values.sharing = values.sharing || "single";
   }
   return values;
 };

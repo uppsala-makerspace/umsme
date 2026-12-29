@@ -182,6 +182,22 @@ plus stängd (behövs inte längre) och avslaget förslag.
 - Admin-inloggningen utan medlem får handla men inte skriva nya; loggraden saknar då medlem
   och visas som Admin.
 
+### Hjälpas åt
+
+- Fältet Hjälpas åt (`sharing`: `single` eller `shared`, bland de delade fälten, så att en
+  rutins uppgifter ärver det) bestäms när man skriver eller ändrar, inte när man tar.
+- En delad uppgift tas av en, som vanligt. Medan den pågår erbjuder dess sida andra som kan
+  göra den Hjälp till (`help`), med texten att de som hjälps åt själva bestämmer hur de delar
+  upp arbetet, enklast på Slack eller när de ses i lokalen. De som hjälper till står i
+  `helperMemberIds`; Sluta hjälpa till (`leave`) tar bort en.
+- Klar får alla som är med trycka, för hela uppgiften. De andra står kvar som hjälpare (den
+  som tog den också, om en hjälpare tryckte), så att uppgiften är allas under Mina.
+- Släpper den som tog den medan andra hjälper till, tar den första hjälparen över; ledig blir
+  den först när ingen är kvar. Komplettera går till den som tryckte Klar.
+- Raden och sidan säger vilka som är med: "Erik Ek och Bo Bas håller på", "Du, Erik Ek och
+  Bo Bas håller på" (`others`: de andra, utan en själv). Hjälpare räknas i Mina, Pågående
+  och den röda siffran som den som tog den.
+
 ## Faser
 
 1. **Datamodell och regler**: kollektioner `Routines`, `Tasks`, `TaskEvents` med scheman;

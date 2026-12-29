@@ -13,6 +13,7 @@ if (Meteor.isServer) {
       await Tasks.rawCollection().createIndex({ status: 1, groupId: 1 });
       await Tasks.rawCollection().createIndex({ routineId: 1, status: 1 });
       await Tasks.rawCollection().createIndex({ takenByMemberId: 1 });
+      await Tasks.rawCollection().createIndex({ helperMemberIds: 1 });
       await Tasks.rawCollection().createIndex({ createdByMemberId: 1 });
       await Tasks.rawCollection().createIndex({ status: 1, doneAt: -1 });
     } catch (e) {

@@ -583,6 +583,22 @@ export const buildDemo = async ({ random, people, now }) => {
     log: [['published', leader, days(-10)], ['took', mender, days(-8)]],
   });
 
+  // Shared: one has taken it and another helps; others may help too.
+  const sorter = doers[2]._id;
+  const helper = doers[3]._id;
+  await makeTask({
+    ...wood, name: 'Sortera virkesförrådet', estimate: 'day', level: 'anyone', sharing: 'shared',
+    instruction: 'Sortera virket efter sort och längd, och lägg spillbitar i spillådan.',
+    doneMeans: 'Hyllorna är märkta och virket ligger där märkningen säger.', contactMemberId: leader,
+    status: 'inProgress', createdByMemberId: leader, createdAt: days(-6), takenBy: sorter, takenAt: days(-4), helpers: [helper],
+    log: [
+      ['published', leader, days(-6)],
+      ['took', sorter, days(-4)],
+      ['helped', helper, days(-3)],
+      ['comment', helper, days(-3), 'Jag tar ek och bok, du tar furu.'],
+    ],
+  });
+
   // To be confirmed: one returned once for a receipt, then done again.
   const anna = doers[1]._id;
   await makeTask({

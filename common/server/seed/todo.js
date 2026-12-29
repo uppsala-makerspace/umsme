@@ -35,15 +35,16 @@ export const makeRoutine = async ({ status = 'published', createdByMemberId, cre
  * @returns {Promise<string>} its id
  */
 export const makeTask = async ({
-  routine = null, status, createdByMemberId, createdAt, takenBy, takenAt, doneBy, doneAt, log = [], ...fields
+  routine = null, status, createdByMemberId, createdAt, takenBy, takenAt, helpers = [], doneBy, doneAt, log = [], ...fields
 }) => {
   const changedAt = log.length ? log[log.length - 1][2] : createdAt;
   const taskId = await Tasks.insertAsync({
-    ...(routine ? { routineId: routine._id, groupId: routine.groupId } : { confirmation: 'none', resultPhoto: 'none' }),
+    ...(routine ? { routineId: routine._id, groupId: routine.groupId } : { confirmation: 'none', resultPhoto: 'none', sharing: 'single' }),
     ...fields,
     status,
     createdByMemberId,
     ...(takenBy ? { takenByMemberId: takenBy, takenAt: takenAt || createdAt } : {}),
+    ...(helpers.length ? { helperMemberIds: helpers } : {}),
     ...(doneBy ? { doneByMemberId: doneBy, doneAt } : {}),
     createdAt,
     updatedAt: changedAt,

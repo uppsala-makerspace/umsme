@@ -20,10 +20,10 @@ import { FORM_WIDTH, PageTabs, TabPanel, TabToolbar } from '../components/PageTa
 import { FormCard } from '../activities/FormCard';
 import { native } from '../activities/SharedFields';
 import { dateTime } from '../dates';
-import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS } from '/imports/common/lib/todoRules';
+import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS } from '/imports/common/lib/todoRules';
 import { todoMissing } from '/imports/common/lib/todoValues';
 import {
-  STATUS_LABELS, STATUS_COLORS, ESTIMATE_LABELS, LEVEL_LABELS, CONFIRMATION_LABELS, RESULT_PHOTO_LABELS,
+  STATUS_LABELS, STATUS_COLORS, ESTIMATE_LABELS, LEVEL_LABELS, CONFIRMATION_LABELS, RESULT_PHOTO_LABELS, SHARING_LABELS,
   LOG_LABELS, ACTION_LABELS, ACTION_ORDER, NEEDS_COMMENT, NEEDS_GROUP, FIELD_LABELS, UNDERWAY_LABELS } from './labels';
 import { listPath, todoPath, taskPath } from './paths';
 
@@ -223,6 +223,10 @@ export const TodoForm = ({
             <Choice label="Photo of the result" field="resultPhoto" options={RESULT_PHOTOS} labels={RESULT_PHOTO_LABELS} values={values} onChange={onChange} inherited={inherited} />
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <Choice label="Working together" field="sharing" options={SHARINGS} labels={SHARING_LABELS} values={values} onChange={onChange} inherited={inherited}
+              helperText="Whether others can help once someone has taken it." />
+          </Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <IdChoice label="Required certificate" field="requiredCertificateId" options={certificateOptions} values={values} onChange={onChange} inherited={inherited} empty="(None)" />
             <IdChoice label="Required group" field="requiredGroupId" options={groupOptions} values={values} onChange={onChange} inherited={inherited} empty="(None)"
               helperText="Only its active members may take it." />
@@ -254,6 +258,7 @@ export const TodoForm = ({
   const people = !isNew && [
     detail?.createdByName && `Written by ${detail.createdByName}, ${dateTime(doc.createdAt)}`,
     detail?.takenByName && `taken by ${detail.takenByName}`,
+    detail?.helperNames?.length > 0 && `${doc.status === 'inProgress' ? 'helped by' : 'with'} ${detail.helperNames.join(', ')}`,
     detail?.doneByName && `done by ${detail.doneByName}${doc.doneAt ? `, ${dateTime(doc.doneAt)}` : ''}`,
   ].filter(Boolean).join(' · ');
 

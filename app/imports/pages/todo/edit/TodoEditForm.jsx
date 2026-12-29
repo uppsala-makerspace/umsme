@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { PlusIcon, XMarkIcon } from "@heroicons/react/20/solid";
-import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS } from "/imports/common/lib/todoRules";
+import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS } from "/imports/common/lib/todoRules";
 import { localized } from "/imports/common/lib/groupRules";
 import { groupWorkshopIds } from "/imports/common/lib/activityRules";
 import Button from "/imports/components/Button";
@@ -163,6 +163,9 @@ const TodoEditForm = ({
         <SelectField id="todo-photo" label={t("todoPhotoLabel")} value={values.resultPhoto} onChange={set("resultPhoto")}
           empty={empty("resultPhoto", (v) => t(`todoPhoto_${v}`), fromRoutine ? t("todoNoneChosen") : undefined)}
           options={RESULT_PHOTOS.map((v) => ({ value: v, label: t(`todoPhoto_${v}`) }))} />
+        <SelectField id="todo-sharing" label={t("todoSharingLabel")} hint={t("todoSharingHint")} value={values.sharing} onChange={set("sharing")}
+          empty={empty("sharing", (v) => t(`todoSharing_${v}`), fromRoutine ? t("todoNoneChosen") : undefined)}
+          options={SHARINGS.map((v) => ({ value: v, label: t(`todoSharing_${v}`) }))} />
         <SelectField id="todo-certificate" label={t("todoRequiredCertificateLabel")} value={values.requiredCertificateId}
           onChange={set("requiredCertificateId")} empty={empty("requiredCertificateId", (id) => name(choices.certificates, id))}
           options={options(choices.certificates)} />

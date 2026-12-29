@@ -9,15 +9,15 @@ import Loader from "../../../components/Loader";
 import { localized } from "/imports/common/lib/groupRules";
 import { Badges } from "../components/TodoRow";
 import { PhotoField } from "../components/Dialogs";
-import { estimateText, levelText, dateTime, whenText, statusText, itemPath } from "../components/format";
+import { estimateText, levelText, dateTime, whenText, statusText, itemPath, peopleText } from "../components/format";
 import { ChevronRightIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 
 // The handlings shown as buttons, in this order; the first that is there is
 // the main one: Gjort where one may report it at once, else Ta. Editing and
 // assigning come with their forms.
 const BUTTONS = [
-  "done", "take", "post", "complete", "confirm", "approve", "assign", "publish", "doSelf", "propose",
-  "edit", "withdraw", "return", "release", "reject", "close", "archive", "restore", "remove",
+  "done", "take", "help", "post", "complete", "confirm", "approve", "assign", "publish", "doSelf", "propose",
+  "edit", "withdraw", "return", "release", "leave", "reject", "close", "archive", "restore", "remove",
 ];
 
 
@@ -160,16 +160,16 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
     data.contactName && [t("todoContact"), data.contactName],
     requires && [t("todoRequirements"), requires],
     [t("todoWhenDone"), whenDone],
+    data.sharing === "shared" && [t("todoSharingLabel"), t("todoSharing_shared")],
+    data.helperNames?.length > 0 && [t("todoHelpers"), data.helperNames.join(", ")],
   ].filter(Boolean);
+  // How those helping each other agree, by Hjälp till and for those on it.
+  const coordinate = data.actions.includes("help")
+    || (data.sharing === "shared" && data.status === "inProgress" && data.mine);
 
-  let who = null;
   // Who has it or did it, "you" when it is one's own (`mine`).
   const { mine } = data;
-  if (data.status === "inProgress" && (mine || data.takenByName)) who = mine ? t("todoTakenByYou") : t("todoTakenBy", { name: data.takenByName });
-  if (data.status === "toConfirm" && (mine || data.doneByName)) who = mine ? t("todoDoneByYouWaiting") : t("todoDoneByWaiting", { name: data.doneByName });
-  if (data.status === "done") {
-    who = mine ? t("todoDoneByYouAt", { at: dateTime(data.doneAt) }) : t("todoDoneByAt", { name: data.doneByName || "", at: dateTime(data.doneAt) });
-  }
+  let who = peopleText(t, data, { page: true });
   if (data.status === "proposed") {
     if (mine) who = data.selfAssign ? t("todoProposedByYouSelf") : t("todoProposedByYou");
     else who = data.selfAssign ? t("todoProposedBySelf", { name: data.createdByName || "" }) : t("todoProposedBy", { name: data.createdByName || "" });
@@ -221,6 +221,7 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
               </button>
             )}
           </div>
+          {coordinate && <p className="text-sm text-gray-600 mt-2 mb-0">{t("todoCoordinateHint")}</p>}
           {whyOpen && whyNot.length > 0 && (
             <div id="todo-why" className="mt-2 rounded-lg bg-white border border-gray-200 p-3 text-sm">
               <p className="m-0 mb-1 font-semibold">{t("todoWhyTitle")}</p>

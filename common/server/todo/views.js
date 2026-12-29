@@ -7,7 +7,7 @@ import { loadGroupWorkshops, placeFor } from '/imports/common/server/activities/
 import { Spaces } from '/imports/common/collections/spaces';
 import { Members } from '/imports/common/collections/members';
 import { Certificates } from '/imports/common/collections/certificates';
-import { resolveTask, whyNot, LEVELS, VIEWS, ACTIVE_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
+import { resolveTask, whyNot, workersOf, doersOf, LEVELS, VIEWS, ACTIVE_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
 import { manages, meets, managedGroupIds } from './access';
 import { actionsOnTask, getTask } from './tasks';
 import { actionsOnRoutine, getRoutine, routineState, underwayOf } from './routines';
@@ -74,25 +74,42 @@ const namesFor = async (items, groupWorkshops) => ({
   groups: await namesOf(Groups, items.flatMap((i) => [i.groupId, i.requiredGroupId])),
   workshops: await namesOf(Workshops, items.map((i) => groupWorkshops.get(i.groupId))),
   spaces: await namesOf(Spaces, items.map((i) => i.spaceId)),
-  members: await namesOf(Members, items.flatMap((i) => [i.takenByMemberId, i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
+  members: await namesOf(Members, items.flatMap((i) => [i.takenByMemberId, ...(i.helperMemberIds || []), i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
   certificates: await namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
 });
 
 /**
  * Whether an item is the member's own in its step: a draft or proposal they
- * wrote, a task they have taken, or one they did (waiting or done).
+ * wrote, a task they have taken or help with, or one they did or helped do
+ * (waiting or done).
  */
 const mineOf = (item, memberId) => {
   if (!memberId) return false;
   switch (item.status) {
     case 'draft':
     case 'proposed': return item.createdByMemberId === memberId;
-    case 'inProgress': return item.takenByMemberId === memberId;
+    case 'inProgress': return workersOf(item).includes(memberId);
     case 'toConfirm':
-    case 'done': return item.doneByMemberId === memberId;
+    case 'done': return doersOf(item).includes(memberId);
     default: return false;
   }
 };
+
+/** Those on a task in its step: working on it, or who did it. */
+const peopleOf = (item) => {
+  if (item.status === 'inProgress') return workersOf(item);
+  if (['toConfirm', 'done'].includes(item.status)) return doersOf(item);
+  return [];
+};
+
+/**
+ * An item as the member sees it: whether it is their own (mineOf), and the
+ * names of the others on it (peopleOf), for "Du och Anna håller på".
+ */
+const personalOf = (item, lookup, memberId) => ({
+  mine: mineOf(item, memberId),
+  others: peopleOf(item).filter((id) => id !== memberId).map((id) => lookup.members.get(id)).filter(Boolean),
+});
 
 /** An item as a row of the list: what it is, where, and what one may do with it. */
 const rowOf = (item, kind, lookup, actions, underway = null) => ({
@@ -104,6 +121,7 @@ const rowOf = (item, kind, lookup, actions, underway = null) => ({
   level: item.level,
   confirmation: item.confirmation || 'none',
   resultPhoto: item.resultPhoto || 'none',
+  sharing: item.sharing || 'single',
   routineId: item.routineId || null,
   groupId: item.groupId || null,
   groupName: lookup.groups.get(item.groupId) || null,
@@ -114,6 +132,9 @@ const rowOf = (item, kind, lookup, actions, underway = null) => ({
   requiredGroupName: lookup.groups.get(item.requiredGroupId) || null,
   takenByMemberId: item.takenByMemberId || null,
   takenByName: lookup.members.get(item.takenByMemberId) || null,
+  // Those helping the one who took it, on a shared task, and once done those who helped.
+  helperMemberIds: item.helperMemberIds || [],
+  helperNames: (item.helperMemberIds || []).map((id) => lookup.members.get(id)).filter(Boolean),
   doneByMemberId: item.doneByMemberId || null,
   doneByName: lookup.members.get(item.doneByMemberId) || null,
   doneAt: item.doneAt || null,
@@ -163,15 +184,19 @@ const selectorsOf = async (view, actor, { since } = {}) => {
           $or: [
             { status: 'draft', createdByMemberId: me },
             { status: 'proposed', createdByMemberId: me },
-            { status: 'inProgress', takenByMemberId: me },
-            { status: 'toConfirm', doneByMemberId: me },
-            { status: 'done', doneByMemberId: me, doneAt: { $gte: since || new Date(Date.now() - DONE_DAYS * DAY_MS) } },
+            { status: 'inProgress', $or: [{ takenByMemberId: me }, { helperMemberIds: me }] },
+            { status: 'toConfirm', $or: [{ doneByMemberId: me }, { helperMemberIds: me }] },
+            {
+              status: 'done',
+              $or: [{ doneByMemberId: me }, { helperMemberIds: me }],
+              doneAt: { $gte: since || new Date(Date.now() - DONE_DAYS * DAY_MS) },
+            },
           ],
         },
         routines: { status: { $in: ['draft', 'proposed'] }, createdByMemberId: me },
       };
     case 'inProgress':
-      return { tasks: { status: 'inProgress', takenByMemberId: { $ne: me } }, routines: null };
+      return { tasks: { status: 'inProgress', takenByMemberId: { $ne: me }, helperMemberIds: { $ne: me } }, routines: null };
     case 'toConfirm':
       // Those who confirm see their groups' tasks; anyone else every task
       // waiting, as All shows them, to see what waits but not to confirm.
@@ -238,7 +263,7 @@ export const listView = async (view, actor, filters = {}) => {
     const row = kind === 'task'
       ? rowOf(item, kind, lookup, await actionsOnTask(item, actor))
       : rowOf(item, kind, lookup, await actionsOnRoutine(item, actor, { underway }), underway);
-    rows.push({ ...row, mine: mineOf(item, actor.memberId) });
+    rows.push({ ...row, ...personalOf(item, lookup, actor.memberId) });
   }
   return { rows, more };
 };
@@ -276,7 +301,7 @@ const waitingOn = async (actor) => {
   const managed = await managedGroupIds(actor);
   const inManaged = managed === null ? {} : { groupId: { $in: managed } };
   return {
-    mine: await Tasks.find({ status: 'inProgress', takenByMemberId: actor.memberId }).countAsync(),
+    mine: await Tasks.find({ status: 'inProgress', $or: [{ takenByMemberId: actor.memberId }, { helperMemberIds: actor.memberId }] }).countAsync(),
     toConfirm: await Tasks.find({ status: 'toConfirm', ...inManaged }).countAsync(),
     proposed: (await Tasks.find({ status: 'proposed', ...inManaged }).countAsync())
       + (await Routines.find({ status: 'proposed', ...inManaged }).countAsync()),
@@ -365,7 +390,7 @@ export const taskView = async (taskId, actor) => {
   const managesIt = await manages(actor, resolved.groupId);
   return {
     ...rowOf(resolved, 'task', lookup, actions),
-    mine: mineOf(resolved, actor.memberId),
+    ...personalOf(resolved, lookup, actor.memberId),
     ...detailOf(resolved, lookup),
     own: task,
     routineName: routine?.name || null,
@@ -445,7 +470,7 @@ export const routineView = async (routineId, actor) => {
   const managesIt = await manages(actor, routine.groupId);
   return {
     ...rowOf(routine, 'routine', lookup, actions, state.underway),
-    mine: mineOf(routine, actor.memberId),
+    ...personalOf(routine, lookup, actor.memberId),
     ...detailOf(routine, lookup),
     own: routine,
     spaceMap: await spaceMapOf(routine.spaceId),

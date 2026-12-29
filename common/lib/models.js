@@ -112,6 +112,8 @@ const todoFields = () => ({
   requiredGroupId: { label: "Required group", type: String, max: 50, optional: true },
   confirmation: { label: "Confirmation", type: String, allowedValues: ["none", "after"], optional: true },
   resultPhoto: { label: "Photo of the result", type: String, allowedValues: ["none", "optional", "required"], optional: true },
+  // Whether others may help the one who took it.
+  sharing: { label: "Sharing", type: String, allowedValues: ["single", "shared"], optional: true },
 });
 
 export const models = {
@@ -2096,6 +2098,10 @@ export const models = {
     // Who has taken it, while in progress or to be confirmed.
     takenByMemberId: { label: "Taken by", type: String, max: 50, optional: true },
     takenAt: { label: "Taken", type: Date, optional: true },
+    // Those helping the one who took it, on a shared task; kept once done,
+    // with the one who took it if a helper said it was done.
+    helperMemberIds: { label: "Helpers", type: Array, optional: true },
+    "helperMemberIds.$": { type: String, max: 50 },
     // Who did it and when, as they said: kept once done.
     doneByMemberId: { label: "Done by", type: String, max: 50, optional: true },
     doneAt: { label: "Done", type: Date, optional: true },

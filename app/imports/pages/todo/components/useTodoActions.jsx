@@ -17,6 +17,9 @@ import { errorText } from "./format";
  * @returns {{run: (row: object, action: string) => void, busy: boolean, notice: string|null,
  *            error: string|null, dialog: React.ReactNode}}
  */
+// The text of a handling's dialog: Släpp with others helping leaves it to them.
+const textKey = (row, action) => (action === "release" && row.helperMemberIds?.length ? "releaseHelped" : action);
+
 export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -43,7 +46,7 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
     try {
       await call(row, action, payload);
       setOpen(null);
-      const notices = { take: "todoTakenNotice", done: "todoDoneNotice", complete: "todoCompletedNotice", post: "todoPostedNotice" };
+      const notices = { take: "todoTakenNotice", help: "todoHelpNotice", done: "todoDoneNotice", complete: "todoCompletedNotice", post: "todoPostedNotice" };
       if (notices[action]) setNotice(t(notices[action], { name: row.name }));
       if (action === "remove") onRemoved();
       else await reload();
@@ -92,7 +95,7 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
       dialog = (
         <ActionDialog
           title={t(`todoAction_${action}`)}
-          text={t(`todoActionText_${action}`, { name: row.name, defaultValue: "" }) || null}
+          text={t(`todoActionText_${textKey(row, action)}`, { name: row.name, defaultValue: "" }) || null}
           confirmLabel={t(`todoAction_${action}`)}
           commentRequired={["return", "reject"].includes(action)}
           noComment={action === "remove"}

@@ -78,6 +78,7 @@ export const adminDetail = async (kind, id, actor) => {
     createdByName: lookup.members.get(task.createdByMemberId) || null,
     takenByName: lookup.members.get(task.takenByMemberId) || null,
     doneByName: lookup.members.get(task.doneByMemberId) || null,
+    helperNames: (task.helperMemberIds || []).map((m) => lookup.members.get(m)).filter(Boolean),
     contactName: lookup.members.get(resolved.contactMemberId) || null,
     imageUrl: task.imageFileId ? todoImageUrl('task', task) : todoImageUrl('routine', routine),
     ownImage: !!task.imageFileId,

@@ -25,6 +25,20 @@ export const CONFIRMATIONS = ["none", "after"];
 // Whether a photo of the result is asked for when it is done.
 export const RESULT_PHOTOS = ["none", "optional", "required"];
 
+// Whether others may help the one who took it: one at a time, or shared.
+export const SHARINGS = ["single", "shared"];
+
+/** Whether a task (resolved) lets others help the one who took it. */
+export const isShared = (task) => task?.sharing === "shared";
+
+/** Those working on a task: the one who took it and those who help. */
+export const workersOf = (task) =>
+  [task?.takenByMemberId, ...(task?.helperMemberIds || [])].filter(Boolean);
+
+/** Those who did a task: the one who said it was done and those who helped. */
+export const doersOf = (task) =>
+  [task?.doneByMemberId, ...(task?.helperMemberIds || [])].filter(Boolean);
+
 // The views of the one list, each a card of the overview (common/server/todo/views.js),
 // in the overview's order, which the list's switcher follows.
 export const VIEWS = ["all", "open", "routines", "mine", "inProgress", "proposed", "toConfirm", "done"];
@@ -40,7 +54,7 @@ export const ACTIVE_TASK_STATUSES = ["inProgress", "toConfirm"];
 // edit of its fields, or a comment on its own.
 export const LOG_TYPES = [
   "created", "proposed", "assigned", "approved", "rejected", "published",
-  "took", "done", "completed", "released", "confirmed", "returned", "closed", "withdrawn",
+  "took", "helped", "left", "done", "completed", "released", "confirmed", "returned", "closed", "withdrawn",
   "archived", "restored", "edited", "comment",
 ];
 
@@ -62,6 +76,7 @@ export const SHARED_FIELDS = [
   "requiredGroupId",
   "confirmation",
   "resultPhoto",
+  "sharing",
 ];
 
 // Whether a task has a value of its own for a field. An empty text or list
@@ -202,6 +217,7 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
   const actions = [];
   const isCreator = !!memberId && task?.createdByMemberId === memberId;
   const isTaker = !!memberId && task?.takenByMemberId === memberId;
+  const isHelper = !!memberId && (task?.helperMemberIds || []).includes(memberId);
   const isDoer = !!memberId && task?.doneByMemberId === memberId;
   const canDo = (active || isAdminish) && meets;
   switch (task?.status) {
@@ -226,7 +242,10 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
       if (manages) actions.push("edit", "close");
       break;
     case "inProgress":
+      // Any of those working on it says it is done, for them all.
       if (isTaker) actions.push("complete", "release");
+      if (isHelper) actions.push("complete", "leave");
+      if (isShared(task) && canDo && !isTaker && !isHelper) actions.push("help");
       if (manages) actions.push("edit", "close");
       break;
     case "toConfirm":
@@ -235,7 +254,7 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
     default:
       break;
   }
-  if (task?.status !== "draft" && (manages || isCreator || isTaker || isDoer)) actions.push("comment");
+  if (task?.status !== "draft" && (manages || isCreator || isTaker || isHelper || isDoer)) actions.push("comment");
   return full ? withFullAccess(task, actions) : actions;
 };
 
@@ -310,7 +329,7 @@ export const whyNot = (item, kind, who, actions) => {
   const reasons = [];
   const status = item?.status;
   const isCreator = !!who.memberId && item?.createdByMemberId === who.memberId;
-  const involved = isCreator || (!!who.memberId && [item?.takenByMemberId, item?.doneByMemberId].includes(who.memberId));
+  const involved = isCreator || (!!who.memberId && [...workersOf(item), item?.doneByMemberId].includes(who.memberId));
   if (!actions.includes("edit") && UNDER_THE_GROUP.includes(status)) {
     // Withdrawing it is for one who may propose it again.
     if (status === "proposed" && isCreator && actions.includes("withdraw")) reasons.push("editProposed");
@@ -322,6 +341,13 @@ export const whyNot = (item, kind, who, actions) => {
   if (takeable && !actions.includes("take")) {
     if (!who.active && !who.isAdminish) reasons.push("takeNotActive");
     else if (!who.meets) reasons.push("takeRequirements");
+  }
+  // One in progress that others may help with, as Ta for an open one.
+  const helpable = kind === "task" && status === "inProgress" && isShared(item)
+    && !workersOf(item).includes(who.memberId);
+  if (helpable && !actions.includes("help")) {
+    if (!who.active && !who.isAdminish) reasons.push("helpNotActive");
+    else if (!who.meets) reasons.push("helpRequirements");
   }
   if (takeable && actions.includes("take") && !actions.includes("done") && !doneAtOnce(item)) reasons.push("doneConfirmedAfter");
   return reasons;

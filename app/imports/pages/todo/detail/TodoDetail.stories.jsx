@@ -1,5 +1,5 @@
 import TodoDetail from "./TodoDetail";
-import { taskPage, routinePage } from "../components/fixtures";
+import { taskPage, routinePage, sharedTaken, sharedHelping } from "../components/fixtures";
 
 export default {
   title: "Pages/Todo/Detail",
@@ -43,6 +43,13 @@ export const Taken = {
     notice: "Inventera slippapper ligger nu under Mina.",
   },
 };
+// Shared and in progress: Hjälp till, and how those helping agree.
+const sharedPage = {
+  ...taskPage, routineId: null, confirmation: "none", log: taskPage.log.slice(0, 2),
+  instruction: "Sortera virket efter sort och längd, och lägg spillbitar i spillådan.", doneMeans: "Hyllorna är märkta och virket ligger där märkningen säger.",
+};
+export const HelpOut = { args: { data: { ...sharedPage, ...sharedTaken, actions: ["help"] } } };
+export const Helping = { args: { data: { ...sharedPage, ...sharedHelping } } };
 export const Proposal = {
   args: { data: { ...taskPage, status: "proposed", selfAssign: true, createdByName: "Bo Bas", actions: ["edit", "reject", "approve", "comment"], log: [] } },
 };

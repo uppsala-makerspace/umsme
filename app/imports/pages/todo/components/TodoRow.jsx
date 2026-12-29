@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { localized } from "/imports/common/lib/groupRules";
-import { itemPath, metaLine, statusText, dateTime, confirmedAfter } from "./format";
+import { itemPath, metaLine, statusText, confirmedAfter, peopleText } from "./format";
 
 /** A small pill after a name: a routine, a step, or that it is confirmed afterwards. */
 export const Badge = ({ tone = "outline", children }) => {
@@ -115,21 +115,6 @@ UnderwayLink.propTypes = { underway: PropTypes.shape({ taskId: PropTypes.string,
 // yellow; one in progress, whoever does it, is a filled pill instead.
 const ROW_STEPS = { draft: "text-gray-700", proposed: "text-amber-700", toConfirm: "text-amber-700", closed: "text-gray-700", archived: "text-gray-700" };
 
-/**
- * Who has it or did it, for the line under its name: "you" when it is one's
- * own (`mine`), else the name. Null where the line says where instead.
- */
-const whoOf = (row, t) => {
-  if (row.status === "inProgress" && (row.mine || row.takenByName)) {
-    return row.mine ? t("todoTakenByYou") : t("todoTakenBy", { name: row.takenByName });
-  }
-  if (row.status === "toConfirm" && (row.mine || row.doneByName)) {
-    return row.mine ? t("todoDoneByYou") : t("todoDoneBy_name", { name: row.doneByName });
-  }
-  if (row.status === "done") return [row.mine ? t("todoYou") : row.doneByName, dateTime(row.doneAt)].filter(Boolean).join(" · ");
-  return null;
-};
-
 const TodoRow = ({ row, busy, onAction, highlight }) => {
   const { t, i18n } = useTranslation();
   const ref = useRef(null);
@@ -144,7 +129,7 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
   if (confirmedAfter(row)) {
     meta = [meta, t("todoConfirmationBadge")].filter(Boolean).join(" · ");
   }
-  meta = whoOf(row, t) ?? meta;
+  meta = peopleText(t, row) ?? meta;
   // One's own draft or proposal says so in place of the step.
   const own = row.mine && { draft: t("todoYourDraft"), proposed: t("todoProposedByYou") }[row.status];
   const step = ROW_STEPS[row.status];

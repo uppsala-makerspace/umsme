@@ -118,6 +118,21 @@ describe('todo rules', function () {
       assert.deepStrictEqual(taskActions(taken, who({ memberId: 'third' })), []);
     });
 
+    it('lets others help with a shared task in progress, and those helping complete it or leave', function () {
+      const taken = { ...base, status: 'inProgress', takenByMemberId: 'other', createdByMemberId: 'other' };
+      assert.deepStrictEqual(taskActions(taken, who()), [], 'one at a time');
+      const shared = { ...taken, sharing: 'shared' };
+      assert.deepStrictEqual(taskActions(shared, who()), ['help']);
+      assert.deepStrictEqual(taskActions(shared, who({ active: false })), []);
+      assert.deepStrictEqual(taskActions(shared, who({ meets: false })), []);
+      const helping = { ...shared, helperMemberIds: ['me'] };
+      assert.deepStrictEqual(taskActions(helping, who()), ['complete', 'leave', 'comment']);
+      assert.deepStrictEqual(taskActions(helping, who({ memberId: 'other' })), ['complete', 'release', 'comment'], 'the one who took it');
+      assert.deepStrictEqual(whyNot(shared, 'task', who({ active: false }), []), ['helpNotActive']);
+      assert.deepStrictEqual(whyNot(shared, 'task', who({ meets: false }), []), ['helpRequirements']);
+      assert.deepStrictEqual(whyNot(helping, 'task', who(), ['complete', 'leave', 'comment']), ['editGroupHas'], 'no help reasons: already on it');
+    });
+
     it('lets the group confirm or return what waits for confirmation', function () {
       const toConfirm = { ...base, status: 'toConfirm', doneByMemberId: 'other', createdByMemberId: 'other' };
       assert.deepStrictEqual(taskActions(toConfirm, who({ manages: true })), ['confirm', 'return', 'comment']);

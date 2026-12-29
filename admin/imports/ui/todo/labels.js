@@ -36,10 +36,13 @@ export const CONFIRMATION_LABELS = { none: 'None: done is done', after: 'Afterwa
 
 export const RESULT_PHOTO_LABELS = { none: 'None', optional: 'Optional', required: 'Required' };
 
+// Whether others may help the one who took it.
+export const SHARING_LABELS = { single: 'One person does it', shared: 'Several can help each other' };
+
 // What a log line says happened.
 export const LOG_LABELS = {
   created: 'Created', proposed: 'Proposed', assigned: 'Assigned to a group', approved: 'Approved', rejected: 'Rejected',
-  published: 'Published', took: 'Taken', done: 'Done', completed: 'Completed', released: 'Released',
+  published: 'Published', took: 'Taken', helped: 'Helping', left: 'Stopped helping', done: 'Done', completed: 'Completed', released: 'Released',
   confirmed: 'Confirmed', returned: 'Returned to complete', closed: 'Closed', withdrawn: 'Withdrawn',
   archived: 'Archived', restored: 'Restored', edited: 'Edited', comment: 'Comment',
 };
