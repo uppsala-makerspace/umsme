@@ -54,7 +54,7 @@ export const ACTION_LABELS = {
   reject: 'Reject', close: 'Close', archive: 'Archive', restore: 'Restore',
 };
 export const ACTION_ORDER = Object.keys(ACTION_LABELS);
-export const NEEDS_COMMENT = ['reject', 'return'];
+export { COMMENT_REQUIRED as NEEDS_COMMENT } from '/imports/common/lib/todoRules';
 export const NEEDS_GROUP = ['assign'];
 
 // What each field is called, for what is missing.

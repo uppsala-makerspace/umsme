@@ -1,4 +1,9 @@
 import assert from 'assert';
+import { Meteor } from 'meteor/meteor';
+import { Roles } from 'meteor/roles';
+import { Certificates } from '/imports/common/collections/certificates';
+import { todoValues, todoFields } from '/imports/common/lib/todoValues';
+import '/server/methods/todo';
 import { Groups } from '/imports/common/collections/groups';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
 import { Members } from '/imports/common/collections/members';
@@ -36,6 +41,8 @@ const cleanup = async () => {
   await Groups.removeAsync({ 'name.sv': { $regex: `^${prefix}` } });
   await Members.removeAsync({ _id: { $in: memberIds } });
   await AuditLog.removeAsync({ userId: { $regex: `^${prefix}` } });
+  await Certificates.removeAsync({ 'name.sv': { $regex: `^${prefix}` } });
+  await Meteor.users.removeAsync({ _id: { $regex: `^${prefix}` } });
 };
 
 describe('todo: routines and tasks', function () {
@@ -193,6 +200,43 @@ describe('todo: routines and tasks', function () {
         ['took', 'helped', 'helped', 'left', 'released', 'helped', 'completed']);
     });
 
+    it('never loses a helper to a Klar at the same moment', async function () {
+      const id = await createTask(complete({ groupId: activityGroup, sharing: 'shared', name: `${prefix}Samtidigt` }), { mode: 'self' }, as('anna'));
+      const [help, done] = await Promise.allSettled([actOnTask(id, 'help', {}, as('olle')), actOnTask(id, 'complete', {}, as('anna'))]);
+      const task = await Tasks.findOneAsync(id);
+      if (help.status === 'fulfilled' && done.status === 'fulfilled') {
+        assert.ok((task.helperMemberIds || []).includes(ids.olle), 'helped and done: credited');
+      }
+      assert.ok(help.status === 'fulfilled' || done.status === 'fulfilled');
+    });
+
+    it('lets one do it oneself only holding what it requires', async function () {
+      const certificate = await Certificates.insertAsync({ name: { sv: `${prefix}CNC` } });
+      const cnc = complete({ groupId: steering, requiredCertificateId: certificate, name: `${prefix}Fräsa` });
+      await rejects(createTask(cnc, { mode: 'self' }, as('anna')), 'not-allowed');
+      const draft = await createTask(cnc, { mode: 'draft' }, as('anna'));
+      assert.ok(!(await taskView(draft, as('anna'))).actions.includes('doSelf'));
+      const proposal = await createTask({ ...cnc, selfAssign: true }, { mode: 'propose' }, as('olle'));
+      await actOnTask(proposal, 'approve', {}, as('anna'));
+      const task = await Tasks.findOneAsync(proposal);
+      assert.deepStrictEqual([task.status, task.takenByMemberId], ['open', undefined], 'open, as the proposer lacks it');
+    });
+
+    it('refuses an edit the task changed under, rather than losing it', async function () {
+      const id = await createTask(complete({ groupId: steering, name: `${prefix}Ändras` }), { mode: 'post' }, as('anna'));
+      const name = `${prefix}Ändrad`;
+      const [edit] = await Promise.allSettled([
+        updateTask(id, { ...complete({ name }), groupId: steering }, as('anna')),
+        actOnTask(id, 'take', {}, as('olle')),
+      ]);
+      const task = await Tasks.findOneAsync(id);
+      if (edit.status === 'fulfilled') assert.strictEqual(task.name, name, 'said saved: saved');
+      else {
+        assert.strictEqual(edit.reason.error, 'conflict');
+        assert.ok(!(await logTypes({ taskId: id })).includes('edited'), 'no edit logged');
+      }
+    });
+
     it('gives an approved proposal to its proposer when they want to do it', async function () {
       const id = await createTask({ ...complete({ groupId: steering }), selfAssign: true }, { mode: 'propose' }, as('olle'));
       await actOnTask(id, 'approve', {}, as('anna'));
@@ -271,6 +315,23 @@ describe('todo: routines and tasks', function () {
 
     before(async function () {
       routineId = await createRoutine(complete({ name: `${prefix}Sopa golvet`, groupId: steering }), { mode: 'publish' }, as('anna'));
+    });
+
+    it('makes one task of a routine taken by two at the same moment', async function () {
+      const id = await createRoutine(complete({ name: `${prefix}Samtidigt tagen`, groupId: steering }), { mode: 'publish' }, as('anna'));
+      const results = await Promise.allSettled([
+        taskFromRoutine(id, { mode: 'take' }, as('olle')),
+        taskFromRoutine(id, { mode: 'take' }, as('erik')),
+      ]);
+      assert.deepStrictEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+      assert.strictEqual(results.find((r) => r.status === 'rejected').reason.error, 'underway');
+      assert.strictEqual(await Tasks.find({ routineId: id }).countAsync(), 1);
+    });
+
+    it('take a photo with a comment, as tasks do', async function () {
+      await rejects(actOnRoutine(routineId, 'comment', {}, as('anna')), 'bad-value');
+      // A photo alone is tried (and here refused as no image), not refused for lacking text.
+      await rejects(actOnRoutine(routineId, 'comment', { image: { imageBase64: 'aGVq', mimeType: 'text/plain' } }, as('anna')), 'bad-type');
     });
 
     it('are proposed by anyone and published by their group', async function () {
@@ -472,6 +533,19 @@ describe('todo: routines and tasks', function () {
     let full;
     before(async function () {
       full = await actorFor({ member: await Members.findOneAsync(ids.board), userId: `${prefix}u-board`, isAdminish: true, active: true, full: true });
+    });
+
+    it('saves through admin’s methods, working together too', async function () {
+      const userId = `${prefix}u-admin`;
+      await Roles.createRoleAsync('board', { unlessExists: true });
+      await Meteor.users.insertAsync({ _id: userId, emails: [{ address: `${ids.board}@example.org`, verified: true }] });
+      await Roles.addUsersToRolesAsync(userId, 'board', null);
+      const call = (name, ...args) => Meteor.server.method_handlers[name].apply({ userId, isSimulation: false }, args);
+      const values = { ...todoValues(null), ...complete({ name: `${prefix}Från admin` }), groupId: steering, sharing: 'shared' };
+      const id = await call('todo.create', 'task', todoFields(values), 'post');
+      assert.strictEqual((await Tasks.findOneAsync(id)).sharing, 'shared');
+      await call('todo.update', 'task', id, todoFields({ ...values, sharing: 'single' }), (await Tasks.findOneAsync(id)).updatedAt);
+      assert.strictEqual((await Tasks.findOneAsync(id)).sharing, 'single');
     });
 
     it('lists drafts too, with the names of groups and people', async function () {

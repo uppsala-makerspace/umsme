@@ -50,6 +50,12 @@ export const TASK_STATUSES = ["draft", "proposed", "open", "inProgress", "toConf
 // in them can not be taken again until it is done or released.
 export const ACTIVE_TASK_STATUSES = ["inProgress", "toConfirm"];
 
+// A routine's task under way: posted for anyone, or worked on (ACTIVE_TASK_STATUSES).
+export const UNDERWAY_TASK_STATUSES = ["open", ...ACTIVE_TASK_STATUSES];
+
+// The handlings that must say why: what is missing, or why not.
+export const COMMENT_REQUIRED = ["return", "reject"];
+
 // The entries of a task's or routine's log: one for every transition, an
 // edit of its fields, or a comment on its own.
 export const LOG_TYPES = [
@@ -188,7 +194,7 @@ export const photoRequired = (item) => item?.resultPhoto === "required";
 export const completedStatus = (task) => (doneAtOnce(task) ? "done" : "toConfirm");
 
 /** Where an approved proposal goes: to its proposer, if they wanted to do it, or open. */
-export const approvedStatus = (task) => (task?.selfAssign ? "inProgress" : "open");
+export const approvedStatus = (task, proposerMeets = true) => (task?.selfAssign && proposerMeets ? "inProgress" : "open");
 
 /**
  * Board and admin in the admin app, where they look after Att göra as a
@@ -225,7 +231,8 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
       if (isCreator) {
         actions.push("edit", "remove");
         if (active || isAdminish) actions.push("propose");
-        if (manages && !publishMissing(task).length) actions.push("publish", "doSelf");
+        // Gör själv takes it at once, so asks what Ta does.
+        if (manages && !publishMissing(task).length) actions.push("publish", ...(canDo ? ["doSelf"] : []));
       }
       break;
     case "proposed":

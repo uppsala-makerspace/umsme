@@ -5,7 +5,7 @@ import { memberForUser } from '/imports/common/server/memberForUser';
 import {
   actorFor, adminList, adminDetail,
   createRoutine, updateRoutine, setRoutineImage, actOnRoutine, removeRoutine,
-  createTask, updateTask, setTaskImage, actOnTask, removeTask,
+  createTask, updateTask, setTaskImage, actOnTask, removeTask, TODO_FIELD_PATTERNS,
 } from '/imports/common/server/todo';
 
 /**
@@ -22,22 +22,7 @@ const Kind = Match.OneOf('routine', 'task');
 const ADMIN_ACTIONS = ['publish', 'approve', 'reject', 'assign', 'confirm', 'return', 'close', 'archive', 'restore', 'comment'];
 
 const Text = Match.Maybe(String);
-const TodoFields = {
-  name: Text,
-  instruction: Text,
-  checklist: Match.Maybe([String]),
-  groupId: Text,
-  spaceId: Text,
-  estimate: Text,
-  level: Text,
-  doneMeans: Text,
-  contactMemberId: Text,
-  requiredCertificateId: Text,
-  requiredGroupId: Text,
-  confirmation: Text,
-  resultPhoto: Text,
-  selfAssign: Match.Maybe(Boolean),
-};
+const TodoFields = TODO_FIELD_PATTERNS;
 
 const Payload = Match.Maybe({ comment: Text, groupId: Text });
 

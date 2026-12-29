@@ -4,8 +4,11 @@ import { Spaces } from '/imports/common/collections/spaces';
 import { Certificates } from '/imports/common/collections/certificates';
 import { Members } from '/imports/common/collections/members';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
+import { Match } from 'meteor/check';
+import { TEXTS } from '/imports/common/lib/todoValues';
 import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS, SHARED_FIELDS } from '/imports/common/lib/todoRules';
 import { text, setOrUnset } from '../groups/text';
+import { exists } from '../activities/shared';
 
 /**
  * The fields of a routine or a task as given by a form, checked and made into
@@ -13,12 +16,6 @@ import { text, setOrUnset } from '../groups/text';
  * routine's; elsewhere the choices fall back to their defaults.
  */
 
-const exists = async (collection, id, what) => {
-  if (id && !(await collection.findOneAsync(id, { fields: { _id: 1 } }))) {
-    throw new Meteor.Error('not-found', `No such ${what}`);
-  }
-  return id;
-};
 
 const oneOf = (value, allowed, what, fallback) => {
   const v = text(value) || fallback;
@@ -38,6 +35,17 @@ const checklistOf = (value) => {
   const steps = value.map((s) => limited(s, 300, 'A checklist step')).filter(Boolean);
   if (steps.length > 50) throw new Meteor.Error('bad-value', 'A checklist has at most 50 steps');
   return steps;
+};
+
+/**
+ * The fields a routine's or task's form sends (todoFields in todoValues.js),
+ * for the methods' check: every text, the steps and whether the proposer
+ * does it. Admin checks exactly these, the app these and an image.
+ */
+export const TODO_FIELD_PATTERNS = {
+  ...Object.fromEntries(TEXTS.map((f) => [f, Match.Maybe(String)])),
+  checklist: Match.Maybe([String]),
+  selfAssign: Match.Maybe(Boolean),
 };
 
 /**
@@ -73,7 +81,7 @@ export const todoChanges = async (fields, { inherit }) => {
 /** The fields of a document that an update changed, among the shared ones and the group. */
 export const changedFields = (before, after) =>
   [...SHARED_FIELDS, 'groupId']
-    .filter((f) => !['imageMimeType'].includes(f))
+    .filter((f) => f !== 'imageMimeType')
     .filter((f) => JSON.stringify(before?.[f] ?? null) !== JSON.stringify(after?.[f] ?? null));
 
 /**
@@ -84,7 +92,11 @@ export const changedFields = (before, after) =>
 export const contactAllowed = async (contactMemberId, groupId, { isAdminish }) => {
   if (!contactMemberId || isAdminish) return true;
   if (!groupId) return false;
+  return !!(await GroupMemberships.findOneAsync({ groupId: { $in: await contactGroupIds(groupId) }, memberId: contactMemberId, state: 'active' }));
+};
+
+/** The groups whose active members may be whom to ask: the group, and for an activity group the steering group above it. */
+export const contactGroupIds = async (groupId) => {
   const group = await Groups.findOneAsync(groupId, { fields: { parentGroupId: 1, type: 1 } });
-  const groupIds = [groupId, ...(group?.type === 'responsibility' && group.parentGroupId ? [group.parentGroupId] : [])];
-  return !!(await GroupMemberships.findOneAsync({ groupId: { $in: groupIds }, memberId: contactMemberId, state: 'active' }));
+  return [groupId, ...(group?.type === 'responsibility' && group.parentGroupId ? [group.parentGroupId] : [])];
 };

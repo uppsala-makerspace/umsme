@@ -41,10 +41,10 @@ export const memberNames = (ids) => (ids.length ? Meteor.callAsync('adminMembers
 
 export const searchMembers = (query) => Meteor.callAsync('adminMembers.search', query);
 
-/** Upload an image file to a method that wants raw base64. */
-export const uploadImage = (method, docId, file) => new Promise((resolve, reject) => {
+/** Upload an image file to a method that wants raw base64; `lead` goes before the document's id. */
+export const uploadImage = (method, docId, file, lead = []) => new Promise((resolve, reject) => {
   const reader = new FileReader();
-  reader.onload = () => resolve(Meteor.callAsync(method, docId, String(reader.result).split(',')[1] || '', file.type));
+  reader.onload = () => resolve(Meteor.callAsync(method, ...lead, docId, String(reader.result).split(',')[1] || '', file.type));
   reader.onerror = () => reject(new Error('Could not read the file'));
   reader.readAsDataURL(file);
 });

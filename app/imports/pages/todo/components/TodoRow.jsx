@@ -4,8 +4,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
-import { localized } from "/imports/common/lib/groupRules";
-import { itemPath, metaLine, statusText, confirmedAfter, peopleText } from "./format";
+import { itemPath, metaLine, statusText, confirmedAfter, peopleText, requiresText } from "./format";
 
 /** A small pill after a name: a routine, a step, or that it is confirmed afterwards. */
 export const Badge = ({ tone = "outline", children }) => {
@@ -153,12 +152,8 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
           {step && meta && " · "}
           <span className={waitsOnMe ? "font-semibold text-red-600" : progress ? "font-semibold text-gray-700" : undefined}>{meta}</span>
         </span>
-      {(row.requiredCertificateName || row.requiredGroupName) && (
-          <span className="block text-xs text-gray-500 mt-0.5">
-            {t("todoRequires", {
-              what: [localized(row.requiredCertificateName, lang), localized(row.requiredGroupName, lang)].filter(Boolean).join(", "),
-            })}
-          </span>
+      {requiresText(row, lang) && (
+          <span className="block text-xs text-gray-500 mt-0.5">{t("todoRequires", { what: requiresText(row, lang) })}</span>
         )}
       </Link>
       {row.underway

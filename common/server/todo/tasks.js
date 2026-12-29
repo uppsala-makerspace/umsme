@@ -6,13 +6,18 @@ import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
   taskActions, resolveTask, saveMissing, publishMissing, photoRequired, completedStatus, approvedStatus, doneTimeError, workersOf,
+  UNDERWAY_TASK_STATUSES, COMMENT_REQUIRED,
 } from '/imports/common/lib/todoRules';
-import { todoChanges, changedFields, contactAllowed } from './fields';
-import { manages, meets } from './access';
+import { todoChanges, changedFields } from './fields';
+import { manages, meets, actorFor } from './access';
+import { Members } from '/imports/common/collections/members';
 import { recordChange } from '/imports/common/server/auditLog';
 import { addLog } from './log';
 import { storeImage, deleteImage } from './images';
 import { getRoutine, actionsOnRoutine, routineState } from './routines';
+import {
+  refuse, missingError, conflictError, guardedUpdate, moveTo, checkContact,
+} from './shared';
 
 /**
  * Tasks (plan/todo.md): one time something is done, of a routine or on its
@@ -23,9 +28,7 @@ import { getRoutine, actionsOnRoutine, routineState } from './routines';
  * function checks what the actor may (taskActions in common/lib/todoRules.js).
  */
 
-const refuse = (why = 'You may not do this') => { throw new Meteor.Error('not-allowed', why); };
-const missingError = (missing, what) => new Meteor.Error('incomplete', `${what}: ${missing.join(', ')}`, { missing });
-const conflict = () => new Meteor.Error('conflict', 'Someone else changed this task; reload it and try again');
+const conflict = () => conflictError('task');
 
 export const getTask = async (taskId) => {
   const task = await Tasks.findOneAsync(taskId);
@@ -55,27 +58,11 @@ const requireAction = async (resolved, actor, action) => {
 };
 
 /**
- * Whom to ask must be one of the responsible group's. Only those who manage
- * the group may name one, as only they may see its members: when the name
- * is new (not `before`'s, nor the routine's a task inherits), the actor must
- * manage the group.
+ * Move a task from one status to another, refused if someone changed it
+ * since it was read: moved it, edited it, or joined or left its helpers,
+ * which a move that sets them would otherwise overwrite.
  */
-const checkContact = async (doc, actor, before = null) => {
-  const named = doc.contactMemberId && doc.contactMemberId !== before?.contactMemberId;
-  if (named && !(await manages(actor, doc.groupId))) refuse('Only those who manage its group may name whom to ask');
-  if (!(await contactAllowed(doc.contactMemberId, doc.groupId, actor))) {
-    throw new Meteor.Error('bad-contact', 'Whom to ask must be a member of the responsible group');
-  }
-};
-
-/** Move a task from one status to another, refused if someone moved it first. */
-const move = async (task, to, $set = {}, $unset = {}) => {
-  const now = new Date();
-  const update = { $set: { ...$set, status: to, statusChangedAt: now, updatedAt: now } };
-  if (Object.keys($unset).length) update.$unset = $unset;
-  const n = await Tasks.updateAsync({ _id: task._id, status: task.status }, update);
-  if (!n) throw conflict();
-};
+const move = (task, to, $set, $unset) => moveTo(Tasks, 'task', task, to, $set, $unset);
 
 /** When it was done, as reported: now if not given; refused as doneTimeError says. */
 const doneTime = (at) => {
@@ -120,6 +107,8 @@ export const createTask = async (fields, { mode }, actor) => {
     const lacks = publishMissing($set);
     if (lacks.length) throw missingError(lacks, 'To publish, a task needs');
   }
+  // Taken at once, so only by one who holds what it asks, as for Ta.
+  if (mode === 'self' && !meets(actor, $set)) refuse('You do not hold what the task requires');
   await checkContact($set, actor);
   const status = { draft: 'draft', propose: 'proposed', post: 'open', self: 'inProgress' }[mode];
   const now = new Date();
@@ -149,6 +138,23 @@ export const createTask = async (fields, { mode }, actor) => {
 };
 
 /**
+ * After making a task of a routine that is now under way: if another was
+ * made at the same moment (both found none under way), the first made stays
+ * and the other is removed, refused as under way. Both callers see the same
+ * tasks, so exactly one of them stays.
+ */
+const keepFirstUnderway = async (routineId, taskId) => {
+  const first = await Tasks.findOneAsync(
+    { routineId, status: { $in: UNDERWAY_TASK_STATUSES } },
+    { sort: { createdAt: 1, _id: 1 }, fields: { _id: 1 } },
+  );
+  if (first && first._id !== taskId) {
+    await Tasks.removeAsync(taskId);
+    throw new Meteor.Error('underway', 'A task of the routine is under way', { taskId: first._id });
+  }
+};
+
+/**
  * Make a task of a published routine: take it (Ta), report it done at once
  * (Gjort), or post it open for anyone (Lägg ut), which any active member may
  * who sees it is needed, with a comment on why. The task takes every field
@@ -162,13 +168,12 @@ export const createTask = async (fields, { mode }, actor) => {
  */
 export const taskFromRoutine = async (routineId, { mode, ...payload }, actor) => {
   const routine = await getRoutine(routineId);
-  const action = { take: 'take', done: 'done', post: 'post' }[mode];
-  if (!action) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
+  if (!['take', 'done', 'post'].includes(mode)) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
   // Under way, the task is what one takes or does: say so, for a page
   // shown before it was posted or taken, to show it as it now is.
   const { underway } = await routineState(routine);
   if (underway) throw new Meteor.Error('underway', 'A task of the routine is under way', { taskId: underway.taskId });
-  if (!(await actionsOnRoutine(routine, actor, { underway })).includes(action)) refuse();
+  if (!(await actionsOnRoutine(routine, actor, { underway })).includes(mode)) refuse();
   const now = new Date();
   const base = {
     routineId,
@@ -180,11 +185,13 @@ export const taskFromRoutine = async (routineId, { mode, ...payload }, actor) =>
   };
   if (mode === 'post') {
     const taskId = await Tasks.insertAsync({ ...base, status: 'open' });
+    await keepFirstUnderway(routineId, taskId);
     await addLog({ taskId }, { type: 'published', memberId: actor.memberId, to: 'open', at: now, comment: payload.comment });
     return taskId;
   }
   if (mode === 'take') {
     const taskId = await Tasks.insertAsync({ ...base, status: 'inProgress', takenByMemberId: actor.memberId, takenAt: now });
+    await keepFirstUnderway(routineId, taskId);
     await addLog({ taskId }, { type: 'took', memberId: actor.memberId, to: 'inProgress', at: now });
     return taskId;
   }
@@ -208,7 +215,6 @@ export const updateTask = async (taskId, fields, actor, expectedUpdatedAt) => {
   if (expectedUpdatedAt !== undefined && (before.updatedAt?.getTime() ?? null) !== (expectedUpdatedAt?.getTime() ?? null)) throw conflict();
   const inherit = !!before.routineId;
   const { $set, $unset } = await todoChanges(fields, { inherit });
-  if (inherit) delete $unset.groupId;
   if (fields.selfAssign !== undefined && before.status === 'draft') $set.selfAssign = !!fields.selfAssign;
   const after = { ...before, ...$set };
   for (const f of Object.keys($unset)) delete after[f];
@@ -221,8 +227,9 @@ export const updateTask = async (taskId, fields, actor, expectedUpdatedAt) => {
     if (!(await manages(actor, resolvedAfter.groupId))) refuse('You do not manage that group');
   }
   await checkContact(resolvedAfter, actor, resolvedBefore);
-  $set.updatedAt = new Date();
-  await Tasks.updateAsync({ _id: taskId, status: before.status }, Object.keys($unset).length ? { $set, $unset } : { $set });
+  // Refused if it was taken, moved or changed meanwhile, rather than saved
+  // over or not at all.
+  await guardedUpdate(Tasks, 'task', before, Object.keys($unset).length ? { $set, $unset } : { $set }, { status: before.status });
   const fieldsChanged = changedFields(resolvedBefore, resolvedAfter);
   if (before.status !== 'draft' && fieldsChanged.length) {
     await addLog({ taskId }, { type: 'edited', memberId: actor.memberId, fields: fieldsChanged });
@@ -234,10 +241,13 @@ export const setTaskImage = async (taskId, image, actor) => {
   const before = await getTask(taskId);
   const { task: resolved } = await resolvedTask(before);
   await requireAction(resolved, actor, 'edit');
-  const update = image
-    ? { $set: { ...(await storeImage(image, `task-${taskId}-${Date.now()}`)), updatedAt: new Date() } }
-    : { $set: { updatedAt: new Date() }, $unset: { imageFileId: '', imageMimeType: '' } };
-  await Tasks.updateAsync(taskId, update);
+  const stored = image ? await storeImage(image, `task-${taskId}-${Date.now()}`) : null;
+  try {
+    await guardedUpdate(Tasks, 'task', before, stored ? { $set: stored } : { $unset: { imageFileId: '', imageMimeType: '' } });
+  } catch (err) {
+    await deleteImage(stored?.imageFileId);
+    throw err;
+  }
   await deleteImage(before.imageFileId);
   if (before.status !== 'draft') await addLog({ taskId }, { type: 'edited', memberId: actor.memberId, fields: ['imageFileId'] });
 };
@@ -261,6 +271,8 @@ export const actOnTask = async (taskId, action, payload, actor) => {
   const { task: resolved } = await resolvedTask(task);
   await requireAction(resolved, actor, action);
   const comment = payload?.comment;
+  // Komplettera says what is missing, Avslå why not.
+  if (COMMENT_REQUIRED.includes(action) && !comment?.trim()) throw new Meteor.Error('bad-value', 'Say why');
   const memberId = actor.memberId;
   const log = (type, to, extra = {}) => addLog({ taskId }, { type, memberId, comment, from: task.status, to, ...extra });
   const complete = () => {
@@ -282,7 +294,10 @@ export const actOnTask = async (taskId, action, payload, actor) => {
     }
     case 'approve': {
       complete();
-      const to = approvedStatus(task);
+      // The proposer gets it only if they hold what it asks; else it is open.
+      const proposer = task.selfAssign ? await Members.findOneAsync(task.createdByMemberId) : null;
+      const proposerMeets = !!proposer && meets(await actorFor({ member: proposer, active: true }), resolved);
+      const to = approvedStatus(task, proposerMeets);
       await move(task, to, to === 'inProgress' ? { takenByMemberId: task.createdByMemberId, takenAt: new Date() } : {});
       return log('approved', to);
     }
@@ -295,8 +310,7 @@ export const actOnTask = async (taskId, action, payload, actor) => {
     case 'assign': {
       const groupId = payload?.groupId;
       if (!groupId || !(await Groups.findOneAsync(groupId, { fields: { _id: 1 } }))) throw new Meteor.Error('not-found', 'No such group');
-      const n = await Tasks.updateAsync({ _id: taskId, status: 'proposed' }, { $set: { groupId, updatedAt: new Date() } });
-      if (!n) throw conflict();
+      await guardedUpdate(Tasks, 'task', task, { $set: { groupId } }, { status: 'proposed' });
       return addLog({ taskId }, { type: 'assigned', memberId, comment, to: groupId });
     }
     case 'take':
@@ -353,7 +367,6 @@ export const actOnTask = async (taskId, action, payload, actor) => {
       return log('confirmed', 'done');
     case 'return':
       // Back to the one who did it, in progress, with what is missing.
-      if (!comment?.trim()) throw new Meteor.Error('bad-value', 'Say what is missing');
       await move(task, 'inProgress', { takenByMemberId: task.doneByMemberId || task.takenByMemberId, takenAt: new Date() });
       return log('returned', 'inProgress');
     case 'close':

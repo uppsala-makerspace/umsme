@@ -41,6 +41,7 @@ import {
 } from "/imports/common/lib/activityRules";
 import { StoreItems } from "/imports/common/collections/storeItems";
 import { loadGroupWorkshops, atWorkshopSelector, placeFor } from "/imports/common/server/activities/groupWorkshops";
+import { escapeRegExp } from "/imports/common/lib/memberMatch";
 import { eventPayers, eventPrices, eventPaymentFor, hasLabNow } from "/imports/common/server/activities/eventPayments";
 import {
   register, withdraw, takeSeat, checkIn, setInterest, markAttended, closeAttendance, reopenAttendance, addAttendee, certificateRequestFor,
@@ -107,9 +108,11 @@ const activitiesAtPlace = async (place, groupWorkshops) => {
 export const eventsAtSelector = async (place, groupWorkshops) => {
   const [kind, id] = (place || "").split(":");
   const none = { $in: [null, ""] };
+  // Read once, for the activities at an area and the free-standing events there.
+  if (kind === "area" && !groupWorkshops) groupWorkshops = await loadGroupWorkshops();
   const activityIds = async () => (await Activities.find(await activitiesAtPlace(place, groupWorkshops), { fields: { _id: 1 } }).fetchAsync()).map((a) => a._id);
   if (kind === "area") {
-    const freeStanding = atWorkshopSelector(groupWorkshops || await loadGroupWorkshops(), id).$or[1];
+    const freeStanding = atWorkshopSelector(groupWorkshops, id).$or[1];
     return {
       $or: [
         { workshopId: id },
@@ -129,7 +132,7 @@ export const eventsAtSelector = async (place, groupWorkshops) => {
 
 /** A selector for the events whose name, or their activity's where they have none, holds `search`. */
 const eventsNamedSelector = async (search) => {
-  const pattern = new RegExp(escapeRegex(search), "i");
+  const pattern = new RegExp(escapeRegExp(search), "i");
   const named = { $or: [{ "name.sv": pattern }, { "name.en": pattern }] };
   const activityIds = (await Activities.find(named, { fields: { _id: 1 } }).fetchAsync()).map((a) => a._id);
   return { $or: [...named.$or, { activityId: { $in: activityIds }, "name.sv": { $in: [null, ""] } }] };
@@ -487,7 +490,6 @@ const certificateView = async (resolved, who) => {
   };
 };
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Only one with a paid membership signs up, whether or not the board has
@@ -937,7 +939,7 @@ Meteor.methods({
     if (!wanted) return [];
     const selector = /^\d+$/.test(wanted) || !who.adminish
       ? { mid: wanted }
-      : { name: { $regex: escapeRegex(wanted), $options: "i" } };
+      : { name: { $regex: escapeRegExp(wanted), $options: "i" } };
     const found = await Members.find(selector, { fields: { name: 1, mid: 1 }, sort: { name: 1 }, limit: 10 }).fetchAsync();
     return found.map((m) => ({ _id: m._id, name: m.name, mid: m.mid }));
   },

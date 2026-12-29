@@ -3,6 +3,7 @@ import { useTracker } from 'meteor/react-meteor-data';
 import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
 import { todoFields } from '/imports/common/lib/todoValues';
+import { uploadImage } from '../groups/choices';
 
 /**
  * Data for the pages of Att göra: one routine or task, whole, from a narrow
@@ -29,10 +30,5 @@ export const saveTodo = (kind, values, doc, mode) => (doc
 
 export const actOnTodo = (kind, docId, action, payload) => Meteor.callAsync('todo.act', kind, docId, action, payload || {});
 export const removeTodo = (kind, docId) => Meteor.callAsync('todo.remove', kind, docId);
-export const uploadTodoImage = (kind, docId, file) => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(Meteor.callAsync('todo.uploadImage', kind, docId, String(reader.result).split(',')[1] || '', file.type));
-  reader.onerror = () => reject(new Error('Could not read the file'));
-  reader.readAsDataURL(file);
-});
+export const uploadTodoImage = (kind, docId, file) => uploadImage('todo.uploadImage', docId, file, [kind]);
 export const removeTodoImage = (kind, docId) => Meteor.callAsync('todo.removeImage', kind, docId);

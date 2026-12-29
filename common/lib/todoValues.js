@@ -5,7 +5,7 @@ import { resolveTask, saveMissing, publishMissing } from "./todoRules";
  * Every value is a string (a list of strings for the steps), '' when not set:
  * on a task of a routine '' is the routine's value.
  */
-const TEXTS = [
+export const TEXTS = [
   "name", "instruction", "doneMeans", "groupId", "spaceId", "estimate", "level",
   "contactMemberId", "requiredCertificateId", "requiredGroupId", "confirmation", "resultPhoto", "sharing",
 ];

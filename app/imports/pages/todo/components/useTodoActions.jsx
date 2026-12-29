@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { MemberInfoContext } from "/imports/context/MemberInfoContext";
 import { ReportDialog, ActionDialog } from "./Dialogs";
 import { localized } from "/imports/common/lib/groupRules";
+import { COMMENT_REQUIRED } from "/imports/common/lib/todoRules";
 import { errorText } from "./format";
 
 /**
@@ -97,7 +98,7 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
           title={t(`todoAction_${action}`)}
           text={t(`todoActionText_${textKey(row, action)}`, { name: row.name, defaultValue: "" }) || null}
           confirmLabel={t(`todoAction_${action}`)}
-          commentRequired={["return", "reject"].includes(action)}
+          commentRequired={COMMENT_REQUIRED.includes(action)}
           noComment={action === "remove"}
           groups={action === "assign" ? groups : null}
           busy={busy}

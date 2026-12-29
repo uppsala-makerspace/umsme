@@ -7,7 +7,8 @@
  * every email on the account, not just `emails[0]`.
  */
 
-const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A text to match as it is in a regular expression. */
+export const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Canonical form of an email address as stored on Members and Invites:
 // lowercased and trimmed. Use before storing or looking up by email.

@@ -5,13 +5,16 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
-  routineActions, saveMissing, publishMissing, ACTIVE_TASK_STATUSES,
+  routineActions, saveMissing, publishMissing, ACTIVE_TASK_STATUSES, UNDERWAY_TASK_STATUSES, COMMENT_REQUIRED,
 } from '/imports/common/lib/todoRules';
-import { todoChanges, changedFields, contactAllowed } from './fields';
+import { todoChanges, changedFields } from './fields';
 import { manages, meets } from './access';
 import { recordChange } from '/imports/common/server/auditLog';
 import { addLog } from './log';
 import { storeImage, deleteImage } from './images';
+import {
+  refuse, missingError, conflictError, guardedUpdate, moveTo, checkContact,
+} from './shared';
 
 /**
  * Routines (plan/todo.md): anyone writes one as a draft, proposes it to a
@@ -20,8 +23,6 @@ import { storeImage, deleteImage } from './images';
  * is a line in its log. `actor` is from actorFor (access.js); each function
  * checks what the actor may (routineActions in common/lib/todoRules.js).
  */
-
-const refuse = (why = 'You may not do this') => { throw new Meteor.Error('not-allowed', why); };
 
 export const getRoutine = async (routineId) => {
   const routine = await Routines.findOneAsync(routineId);
@@ -44,7 +45,7 @@ export const underwayOf = async (routines) => {
   if (!ids.length) return underway;
   const fields = { routineId: 1, status: 1 };
   const tasks = await Tasks.find(
-    { routineId: { $in: ids }, status: { $in: ['open', ...ACTIVE_TASK_STATUSES] } },
+    { routineId: { $in: ids }, status: { $in: UNDERWAY_TASK_STATUSES } },
     { sort: { createdAt: 1, _id: 1 }, fields },
   ).fetchAsync();
   for (const task of tasks) {
@@ -76,33 +77,13 @@ export const actionsOnRoutine = async (routine, actor, state) => {
   });
 };
 
+const changedError = () => conflictError('routine');
+
+/** Move a routine from one status to another, refused if someone changed it first. */
+const move = (routine, to, $set, $unset) => moveTo(Routines, 'routine', routine, to, $set, $unset);
+
 const requireAction = async (routine, actor, action) => {
   if (!(await actionsOnRoutine(routine, actor)).includes(action)) refuse();
-};
-
-const missingError = (missing, what) => new Meteor.Error('incomplete', `${what}: ${missing.join(', ')}`, { missing });
-
-/**
- * Whom to ask must be one of the responsible group's. Only those who manage
- * the group may name one, as only they may see its members: when the name
- * is new (not `before`'s, nor the routine's a task inherits), the actor must
- * manage the group.
- */
-const checkContact = async (doc, actor, before = null) => {
-  const named = doc.contactMemberId && doc.contactMemberId !== before?.contactMemberId;
-  if (named && !(await manages(actor, doc.groupId))) refuse('Only those who manage its group may name whom to ask');
-  if (!(await contactAllowed(doc.contactMemberId, doc.groupId, actor))) {
-    throw new Meteor.Error('bad-contact', 'Whom to ask must be a member of the responsible group');
-  }
-};
-
-/** Move a routine from one status to another, refused if someone moved it first. */
-const move = async (routine, to, $set = {}, $unset = {}) => {
-  const now = new Date();
-  const update = { $set: { ...$set, status: to, statusChangedAt: now, updatedAt: now } };
-  if (Object.keys($unset).length) update.$unset = $unset;
-  const n = await Routines.updateAsync({ _id: routine._id, status: routine.status }, update);
-  if (!n) throw new Meteor.Error('conflict', 'Someone else changed this routine; reload it and try again');
 };
 
 /**
@@ -153,7 +134,7 @@ export const updateRoutine = async (routineId, fields, actor, expectedUpdatedAt)
   const before = await getRoutine(routineId);
   await requireAction(before, actor, 'edit');
   if (expectedUpdatedAt !== undefined && (before.updatedAt?.getTime() ?? null) !== (expectedUpdatedAt?.getTime() ?? null)) {
-    throw new Meteor.Error('conflict', 'Someone else changed this routine; reload it and try again');
+    throw changedError();
   }
   const { $set, $unset } = await todoChanges(fields, { inherit: false });
   const after = { ...before, ...$set };
@@ -167,8 +148,8 @@ export const updateRoutine = async (routineId, fields, actor, expectedUpdatedAt)
     if (!(await manages(actor, after.groupId))) refuse('You do not manage that group');
   }
   await checkContact(after, actor, before);
-  $set.updatedAt = new Date();
-  await Routines.updateAsync(routineId, Object.keys($unset).length ? { $set, $unset } : { $set });
+  // Refused if it was changed meanwhile, rather than saved over.
+  await guardedUpdate(Routines, 'routine', before, Object.keys($unset).length ? { $set, $unset } : { $set }, { status: before.status });
   if ((before.groupId || null) !== (after.groupId || null)) {
     await Tasks.updateAsync({ routineId }, after.groupId ? { $set: { groupId: after.groupId } } : { $unset: { groupId: '' } }, { multi: true });
   }
@@ -182,10 +163,13 @@ export const updateRoutine = async (routineId, fields, actor, expectedUpdatedAt)
 export const setRoutineImage = async (routineId, image, actor) => {
   const before = await getRoutine(routineId);
   await requireAction(before, actor, 'edit');
-  const update = image
-    ? { $set: { ...(await storeImage(image, `routine-${routineId}-${Date.now()}`)), updatedAt: new Date() } }
-    : { $set: { updatedAt: new Date() }, $unset: { imageFileId: '', imageMimeType: '' } };
-  await Routines.updateAsync(routineId, update);
+  const stored = image ? await storeImage(image, `routine-${routineId}-${Date.now()}`) : null;
+  try {
+    await guardedUpdate(Routines, 'routine', before, stored ? { $set: stored } : { $unset: { imageFileId: '', imageMimeType: '' } });
+  } catch (err) {
+    await deleteImage(stored?.imageFileId);
+    throw err;
+  }
   await deleteImage(before.imageFileId);
   if (before.status !== 'draft') await addLog({ routineId }, { type: 'edited', memberId: actor.memberId, fields: ['imageFileId'] });
 };
@@ -200,6 +184,7 @@ export const actOnRoutine = async (routineId, action, payload, actor) => {
   const routine = await getRoutine(routineId);
   await requireAction(routine, actor, action);
   const comment = payload?.comment;
+  if (COMMENT_REQUIRED.includes(action) && !comment?.trim()) throw new Meteor.Error('bad-value', 'Say why');
   const log = (type, to) => addLog({ routineId }, { type, memberId: actor.memberId, comment, from: routine.status, to });
   switch (action) {
     case 'propose':
@@ -221,8 +206,7 @@ export const actOnRoutine = async (routineId, action, payload, actor) => {
     case 'assign': {
       const groupId = payload?.groupId;
       if (!groupId || !(await Groups.findOneAsync(groupId, { fields: { _id: 1 } }))) throw new Meteor.Error('not-found', 'No such group');
-      const n = await Routines.updateAsync({ _id: routineId, status: 'proposed' }, { $set: { groupId, updatedAt: new Date() } });
-      if (!n) throw new Meteor.Error('conflict', 'Someone else changed this routine; reload it and try again');
+      await guardedUpdate(Routines, 'routine', routine, { $set: { groupId } }, { status: 'proposed' });
       return addLog({ routineId }, { type: 'assigned', memberId: actor.memberId, comment, to: groupId });
     }
     case 'archive':
@@ -231,9 +215,12 @@ export const actOnRoutine = async (routineId, action, payload, actor) => {
     case 'restore':
       await move(routine, 'published');
       return log('restored', 'published');
-    case 'comment':
-      if (!comment?.trim()) throw new Meteor.Error('bad-value', 'A comment needs text');
-      return addLog({ routineId }, { type: 'comment', memberId: actor.memberId, comment });
+    case 'comment': {
+      // Text, a photo, or both, as on a task.
+      if (!comment?.trim() && !payload?.image) throw new Meteor.Error('bad-value', 'A comment needs text or a photo');
+      const image = payload?.image ? await storeImage(payload.image, `routine-${routineId}-comment-${Date.now()}`) : {};
+      return addLog({ routineId }, { type: 'comment', memberId: actor.memberId, comment, ...image });
+    }
     default:
       throw new Meteor.Error('bad-value', `Unknown action "${action}"`);
   }
@@ -248,8 +235,11 @@ export const removeRoutine = async (routineId, actor) => {
   const mayRemove = (await actionsOnRoutine(routine, actor)).includes('remove')
     || (actor.isAdminish && !(await Tasks.findOneAsync({ routineId }, { fields: { _id: 1 } })));
   if (!mayRemove) refuse();
+  // Its log goes with it, and the photos of its comments.
+  const logImages = (await TaskLog.find({ routineId, imageFileId: { $exists: true } }, { fields: { imageFileId: 1 } }).fetchAsync())
+    .map((l) => l.imageFileId);
   await Routines.removeAsync(routineId);
   await recordChange({ userId: actor.userId, domain: 'todo', action: 'remove', docId: routineId, before: routine });
   await TaskLog.removeAsync({ routineId });
-  await deleteImage(routine.imageFileId);
+  for (const fileId of [routine.imageFileId, ...logImages]) await deleteImage(fileId);
 };

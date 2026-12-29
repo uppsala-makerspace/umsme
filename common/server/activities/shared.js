@@ -17,7 +17,8 @@ import { text, bilingual, setOrUnset } from '../groups/text';
  * the version check and the image.
  */
 
-const exists = async (collection, id, what) => {
+/** `id`, refused as not found when no such document exists. */
+export const exists = async (collection, id, what) => {
   if (id && !(await collection.findOneAsync(id, { fields: { _id: 1 } }))) {
     throw new Meteor.Error('not-found', `No such ${what}`);
   }

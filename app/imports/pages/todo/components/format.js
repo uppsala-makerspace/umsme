@@ -99,10 +99,14 @@ export const dayHeading = (t, day, now = new Date()) => {
 /** A value for <input type="datetime-local"> in the phone's time. */
 export const localInputValue = (date) => dateTime(date).replace(" ", "T");
 
-/** The method error's text, or the general one. */
 /** Fields named in a sentence: "rubrik, instruktion". */
 export const fieldsText = (t, fields) => fields.map((f) => t(`todoField_${f}`)).join(", ");
 
+/** What one must hold to take it: its certificate and group, named. */
+export const requiresText = (row, lang) =>
+  [localized(row.requiredCertificateName, lang), localized(row.requiredGroupName, lang)].filter(Boolean).join(", ");
+
+/** The method error's text, or the general one. */
 export const errorText = (t, err) => {
   if (!err) return null;
   if (err.error === "photo-required") return t("todoPhotoRequiredError");

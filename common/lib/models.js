@@ -1,5 +1,5 @@
 import { RFID_PATTERN, RFID_MAX } from "./rfid";
-import { LOG_TYPES } from "./todoRules";
+import { LOG_TYPES, ROUTINE_STATUSES, TASK_STATUSES } from "./todoRules";
 
 export const getRoleOptions = () => {
   if (typeof Meteor !== 'undefined' && Meteor.roles) {
@@ -2075,7 +2075,7 @@ export const models = {
   routine: {
     ...todoFields(),
     groupId: { label: "Responsible group", type: String, max: 50, optional: true },
-    status: { label: "Status", type: String, allowedValues: ["draft", "proposed", "published", "archived"] },
+    status: { label: "Status", type: String, allowedValues: ROUTINE_STATUSES },
     createdByMemberId: { label: "Created by", type: String, max: 50 },
     createdAt: { label: "Created", type: Date },
     updatedAt: { label: "Updated", type: Date },
@@ -2090,7 +2090,7 @@ export const models = {
     groupId: { label: "Responsible group", type: String, max: 50, optional: true },
     status: {
       label: "Status", type: String,
-      allowedValues: ["draft", "proposed", "open", "inProgress", "toConfirm", "done", "closed"],
+      allowedValues: TASK_STATUSES,
     },
     // A proposal whose proposer wants to do it: approved, it is theirs at once.
     selfAssign: { label: "Proposer does it", type: Boolean, optional: true },

@@ -1279,7 +1279,7 @@
   "todoField_sharing": "hjälpas åt",
   "todoActionText_confirm": "Bekräfta att {{name}} är gjort.",
   "todoActionText_return": "Säg vad som saknas. Uppgiften går tillbaka till den som gjorde den.",
-  "todoActionText_approve": "Uppgiften blir ledig, eller går till den som föreslog den om hen vill göra den själv.",
+  "todoActionText_approve": "Uppgiften blir ledig, eller går till den som föreslog den om hen vill göra den själv och har det som krävs.",
   "todoActionText_reject": "Förslaget går tillbaka till den som föreslog det som utkast.",
   "todoActionText_close": "{{name}} stängs utan att göras.",
   "todoActionText_archive": "Rutinen visas inte längre bland rutinerna.",

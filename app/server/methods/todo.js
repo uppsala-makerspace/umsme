@@ -10,9 +10,10 @@ import {
   manages, managedGroupIds,
   createRoutine, updateRoutine, setRoutineImage, actOnRoutine, removeRoutine,
   createTask, taskFromRoutine, updateTask, setTaskImage, actOnTask, removeTask,
-  listView, overview, taskView, routineView, routineTasks, sectionView,
+  listView, overview, taskView, routineView, routineTasks, sectionView, TODO_FIELD_PATTERNS, contactGroupIds,
 } from "/imports/common/server/todo";
 import { findMemberForUser, todoActorFor } from "./utils";
+import { escapeRegExp } from "/imports/common/lib/memberMatch";
 
 /**
  * Att göra for members (plan/todo.md). Everyone sees what is published and
@@ -30,23 +31,7 @@ const caller = async () => {
 
 const Image = { imageBase64: String, mimeType: String };
 
-const TodoFields = Match.ObjectIncluding({
-  name: Match.Maybe(String),
-  instruction: Match.Maybe(String),
-  checklist: Match.Maybe([String]),
-  groupId: Match.Maybe(String),
-  spaceId: Match.Maybe(String),
-  estimate: Match.Maybe(String),
-  level: Match.Maybe(String),
-  doneMeans: Match.Maybe(String),
-  contactMemberId: Match.Maybe(String),
-  requiredCertificateId: Match.Maybe(String),
-  requiredGroupId: Match.Maybe(String),
-  confirmation: Match.Maybe(String),
-  resultPhoto: Match.Maybe(String),
-  selfAssign: Match.Maybe(Boolean),
-  image: Match.Maybe(Image),
-});
+const TodoFields = { ...TODO_FIELD_PATTERNS, image: Match.Maybe(Image) };
 
 const Payload = Match.Maybe({
   comment: Match.Maybe(String),
@@ -94,7 +79,9 @@ Meteor.methods({
   /** The open tasks and routines on a workshop's, area of interest's or group's page. */
   "todo.section": async (where) => {
     check(where, Match.OneOf({ workshopId: String }, { groupId: String }));
-    return sectionView(where, await caller());
+    // For members only, though the counts are the same for everyone.
+    if (!(await findMemberForUser())) throw new Meteor.Error("not-found", "Member not found");
+    return sectionView(where);
   },
 
   /**
@@ -138,13 +125,11 @@ Meteor.methods({
     check(search, Match.Maybe(String));
     const actor = await caller();
     if (actor.isAdminish && search?.trim()) {
-      const re = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      const re = new RegExp(escapeRegExp(search.trim()), "i");
       return Members.find({ name: re }, { fields: { name: 1 }, sort: { name: 1 }, limit: 20 }).fetchAsync();
     }
     if (!groupId || !actor.active || !(await manages(actor, groupId))) return [];
-    const group = await Groups.findOneAsync(groupId, { fields: { parentGroupId: 1, type: 1 } });
-    const groupIds = [groupId, ...(group?.type === "responsibility" && group.parentGroupId ? [group.parentGroupId] : [])];
-    const memberIds = (await GroupMemberships.find({ groupId: { $in: groupIds }, state: "active" }, { fields: { memberId: 1 } }).fetchAsync())
+    const memberIds = (await GroupMemberships.find({ groupId: { $in: await contactGroupIds(groupId) }, state: "active" }, { fields: { memberId: 1 } }).fetchAsync())
       .map((m) => m.memberId);
     return Members.find({ _id: { $in: memberIds } }, { fields: { name: 1 }, sort: { name: 1 } }).fetchAsync();
   },

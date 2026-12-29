@@ -3,15 +3,16 @@ import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
 import { Groups } from '/imports/common/collections/groups';
 import { Workshops } from '/imports/common/collections/workshops';
-import { loadGroupWorkshops, placeFor } from '/imports/common/server/activities/groupWorkshops';
+import { loadGroupWorkshops, placeFor, groupsAtWorkshop } from '/imports/common/server/activities/groupWorkshops';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Members } from '/imports/common/collections/members';
 import { Certificates } from '/imports/common/collections/certificates';
-import { resolveTask, whyNot, workersOf, doersOf, LEVELS, VIEWS, ACTIVE_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
+import { resolveTask, whyNot, workersOf, doersOf, LEVELS, VIEWS, UNDERWAY_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
 import { manages, meets, managedGroupIds } from './access';
 import { actionsOnTask, getTask } from './tasks';
 import { actionsOnRoutine, getRoutine, routineState, underwayOf } from './routines';
 import { logOf } from './log';
+import { escapeRegExp } from '/imports/common/lib/memberMatch';
 import { todoImageUrl } from './images';
 
 /**
@@ -22,12 +23,13 @@ import { todoImageUrl } from './images';
 
 
 // How far back Klara reaches at first, and how many it shows at a time.
-export const DONE_DAYS = 30;
-export const DONE_PAGE = 30;
+const DONE_DAYS = 30;
+const DONE_PAGE = 30;
 
 const DAY_MS = 86400000;
 
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The start of what Klara shows first: the last DONE_DAYS days. */
+const doneSince = () => new Date(Date.now() - DONE_DAYS * DAY_MS);
 
 export const namesOf = async (collection, ids, field = 'name') => {
   const unique = [...new Set(ids.filter(Boolean))];
@@ -50,7 +52,7 @@ export const routinesOf = async (tasks) => {
  * none for a function group, nor for a steering group of several
  * (groupWorkshopIds in common/lib/activityRules.js).
  */
-export const groupWorkshopsOf = async (groupIds) => {
+const groupWorkshopsOf = async (groupIds) => {
   if (!groupIds.some(Boolean)) return new Map();
   return new Map(Object.entries(await loadGroupWorkshops()));
 };
@@ -64,19 +66,16 @@ export const workshopOf = (item, lookup) => lookup.groupWorkshops.get(item.group
 /** Names for the ids an item shows: group, its group's area, space, people, certificate. */
 export const lookupFor = async (items) => {
   const groupWorkshops = await groupWorkshopsOf(items.map((i) => i.groupId));
-  return {
-    groupWorkshops,
-    ...(await namesFor(items, groupWorkshops)),
-  };
+  // Independent reads, at once (on the server; the app's calls stay one at a time).
+  const [groups, workshops, spaces, members, certificates] = await Promise.all([
+    namesOf(Groups, items.flatMap((i) => [i.groupId, i.requiredGroupId])),
+    namesOf(Workshops, items.map((i) => groupWorkshops.get(i.groupId))),
+    namesOf(Spaces, items.map((i) => i.spaceId)),
+    namesOf(Members, items.flatMap((i) => [i.takenByMemberId, ...(i.helperMemberIds || []), i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
+    namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
+  ]);
+  return { groupWorkshops, groups, workshops, spaces, members, certificates };
 };
-
-const namesFor = async (items, groupWorkshops) => ({
-  groups: await namesOf(Groups, items.flatMap((i) => [i.groupId, i.requiredGroupId])),
-  workshops: await namesOf(Workshops, items.map((i) => groupWorkshops.get(i.groupId))),
-  spaces: await namesOf(Spaces, items.map((i) => i.spaceId)),
-  members: await namesOf(Members, items.flatMap((i) => [i.takenByMemberId, ...(i.helperMemberIds || []), i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
-  certificates: await namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
-});
 
 /**
  * Whether an item is the member's own in its step: a draft or proposal they
@@ -151,7 +150,7 @@ const matches = (item, { search, level, status, kind }, itemKind) => {
   if (status && item.status !== status) return false;
   if (kind && kind !== itemKind) return false;
   if (search) {
-    const re = new RegExp(escapeRegex(search.trim()), 'i');
+    const re = new RegExp(escapeRegExp(search.trim()), 'i');
     if (!re.test(item.name || '') && !re.test(item.instruction || '')) return false;
   }
   return true;
@@ -189,7 +188,7 @@ const selectorsOf = async (view, actor, { since } = {}) => {
             {
               status: 'done',
               $or: [{ doneByMemberId: me }, { helperMemberIds: me }],
-              doneAt: { $gte: since || new Date(Date.now() - DONE_DAYS * DAY_MS) },
+              doneAt: { $gte: since || doneSince() },
             },
           ],
         },
@@ -229,6 +228,42 @@ const itemsOf = async (view, actor, filters = {}) => {
   ];
 };
 
+/**
+ * How many a view holds, counted in the database rather than read: as
+ * itemsOf without filters, Alla leaving out the routines with a task under
+ * way (underwayOf: published ones, whose tasks are counted instead).
+ */
+const countOf = async (view, actor, filters = {}) => {
+  const { tasks, routines } = await selectorsOf(view, actor, filters);
+  let routineSelector = routines;
+  if (routines && view === 'all') {
+    const underway = await Tasks.rawCollection().distinct('routineId', { status: { $in: UNDERWAY_TASK_STATUSES }, routineId: { $exists: true } });
+    routineSelector = { ...routines, $nor: [{ status: 'published', _id: { $in: underway } }] };
+  }
+  const [taskCount, routineCount] = await Promise.all([
+    tasks ? Tasks.find(tasks).countAsync() : 0,
+    routineSelector ? Routines.find(routineSelector).countAsync() : 0,
+  ]);
+  return taskCount + routineCount;
+};
+
+/**
+ * One page of Klara, read from the database newest first: the last
+ * DONE_DAYS days, at least DONE_PAGE, then `skip` further back, DONE_PAGE
+ * at a time. Only without filters, which need the tasks resolved.
+ */
+const donePage = async (skip) => {
+  const limit = skip ? DONE_PAGE : Math.max(DONE_PAGE, await Tasks.find({ status: 'done', doneAt: { $gte: doneSince() } }).countAsync());
+  const tasks = await Tasks.find({ status: 'done' }, { sort: { doneAt: -1, _id: 1 }, skip, limit: limit + 1 }).fetchAsync();
+  const routineOf = await routinesOf(tasks.slice(0, limit));
+  return {
+    entries: tasks.slice(0, limit).map((t) => ({ item: resolveTask(t, routineOf.get(t.routineId)), kind: 'task' })),
+    more: tasks.length > limit,
+  };
+};
+
+const FILTERS = ['search', 'level', 'status', 'kind'];
+
 /** The order of a list: done ones last and newest first, the others by name. */
 const ordered = (entries) => entries.sort((a, b) => {
   const doneA = a.item.status === 'done';
@@ -248,14 +283,19 @@ const ordered = (entries) => entries.sort((a, b) => {
  */
 export const listView = async (view, actor, filters = {}) => {
   if (!VIEWS.includes(view)) throw new Meteor.Error('bad-value', `Unknown view "${view}"`);
-  let entries = ordered(await itemsOf(view, actor, filters));
+  const skip = Math.max(0, filters.skip || 0);
+  let entries;
   let more = false;
-  if (view === 'done') {
-    const skip = Math.max(0, filters.skip || 0);
-    const since = new Date(Date.now() - DONE_DAYS * DAY_MS);
-    const limit = skip ? DONE_PAGE : Math.max(DONE_PAGE, entries.filter((e) => e.item.doneAt >= since).length);
-    more = entries.length > skip + limit;
-    entries = entries.slice(skip, skip + limit);
+  if (view === 'done' && !FILTERS.some((f) => filters[f])) {
+    ({ entries, more } = await donePage(skip));
+  } else {
+    entries = ordered(await itemsOf(view, actor, filters));
+    if (view === 'done') {
+      const since = doneSince();
+      const limit = skip ? DONE_PAGE : Math.max(DONE_PAGE, entries.filter((e) => e.item.doneAt >= since).length);
+      more = entries.length > skip + limit;
+      entries = entries.slice(skip, skip + limit);
+    }
   }
   const lookup = await lookupFor(entries.map((e) => e.item));
   const rows = [];
@@ -274,10 +314,10 @@ export const listView = async (view, actor, filters = {}) => {
  * group, and whether one is active (may write new ones).
  */
 export const overview = async (actor) => {
-  const since = new Date(Date.now() - DONE_DAYS * DAY_MS);
+  const since = doneSince();
   const counts = {};
   for (const view of VIEWS) {
-    counts[view] = (await itemsOf(view, actor, view === 'done' ? { since } : {})).length;
+    counts[view] = await countOf(view, actor, view === 'done' ? { since } : {});
   }
   const managed = await managedGroupIds(actor);
   const waiting = await waitingOn(actor);
@@ -300,12 +340,13 @@ export const overview = async (actor) => {
 const waitingOn = async (actor) => {
   const managed = await managedGroupIds(actor);
   const inManaged = managed === null ? {} : { groupId: { $in: managed } };
-  return {
-    mine: await Tasks.find({ status: 'inProgress', $or: [{ takenByMemberId: actor.memberId }, { helperMemberIds: actor.memberId }] }).countAsync(),
-    toConfirm: await Tasks.find({ status: 'toConfirm', ...inManaged }).countAsync(),
-    proposed: (await Tasks.find({ status: 'proposed', ...inManaged }).countAsync())
-      + (await Routines.find({ status: 'proposed', ...inManaged }).countAsync()),
-  };
+  const [mine, toConfirm, proposedTasks, proposedRoutines] = await Promise.all([
+    Tasks.find({ status: 'inProgress', $or: [{ takenByMemberId: actor.memberId }, { helperMemberIds: actor.memberId }] }).countAsync(),
+    Tasks.find({ status: 'toConfirm', ...inManaged }).countAsync(),
+    Tasks.find({ status: 'proposed', ...inManaged }).countAsync(),
+    Routines.find({ status: 'proposed', ...inManaged }).countAsync(),
+  ]);
+  return { mine, toConfirm, proposed: proposedTasks + proposedRoutines };
 };
 
 /** The number on the Att göra tab: all that waits on one (waitingOn). */
@@ -411,7 +452,6 @@ export const taskView = async (taskId, actor) => {
 // time after (Visa äldre).
 export const ROUTINE_TASKS_FIRST = 3;
 export const ROUTINE_TASKS_PAGE = 10;
-const UNDER_WAY = ['open', ...ACTIVE_TASK_STATUSES];
 
 /**
  * The tasks made from a routine, for its page, `limit` of them from `skip`: those under way first (posted, taken, waiting for
@@ -429,7 +469,7 @@ export const routineTasks = async (routineId, actor, skip = 0, limit = ROUTINE_T
 
 export const tasksOfRoutine = async (routineId, skip, limit) => {
   const fields = { status: 1, createdByMemberId: 1, takenByMemberId: 1, doneByMemberId: 1, createdAt: 1, takenAt: 1, doneAt: 1, statusChangedAt: 1 };
-  const going = await Tasks.find({ routineId, status: { $in: UNDER_WAY } }, { sort: { createdAt: -1, _id: -1 }, fields }).fetchAsync();
+  const going = await Tasks.find({ routineId, status: { $in: UNDERWAY_TASK_STATUSES } }, { sort: { createdAt: -1, _id: -1 }, fields }).fetchAsync();
   // One more than the page, to know whether there are more. The page runs
   // through those under way, then on into the past ones.
   const wanted = limit + 1;
@@ -492,12 +532,15 @@ export const routineView = async (routineId, actor) => {
  * @param {{workshopId?: string, groupId?: string}} where
  * @returns {Promise<{open: number, routines: number, place: string}>}
  */
-export const sectionView = async ({ workshopId, groupId }, actor) => {
-  const open = await itemsOf('open', actor);
-  const routines = await itemsOf('routines', actor);
-  const place = await placeFor({ workshopId, groupId });
+export const sectionView = async ({ workshopId, groupId }) => {
+  const groupWorkshops = await loadGroupWorkshops();
+  const place = await placeFor({ workshopId, groupId }, groupWorkshops);
   const area = place.startsWith('area:') ? place.slice(5) : null;
-  const groupWorkshops = await groupWorkshopsOf([...open, ...routines].map(({ item }) => item.groupId));
-  const here = ({ item }) => (area ? workshopOf(item, { groupWorkshops }) === area : item.groupId === groupId);
-  return { open: open.filter(here).length, routines: routines.filter(here).length, place };
+  // The groups whose routines and tasks are here, counted in the database.
+  const groupIds = area ? groupsAtWorkshop(groupWorkshops, area) : [groupId];
+  const [open, routines] = await Promise.all([
+    Tasks.find({ status: 'open', groupId: { $in: groupIds } }).countAsync(),
+    Routines.find({ status: 'published', groupId: { $in: groupIds } }).countAsync(),
+  ]);
+  return { open, routines, place };
 };

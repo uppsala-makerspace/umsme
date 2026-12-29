@@ -9,7 +9,7 @@ import Loader from "../../../components/Loader";
 import { localized } from "/imports/common/lib/groupRules";
 import { Badges } from "../components/TodoRow";
 import { PhotoField } from "../components/Dialogs";
-import { estimateText, levelText, dateTime, whenText, statusText, itemPath, peopleText } from "../components/format";
+import { estimateText, levelText, dateTime, whenText, statusText, itemPath, peopleText, requiresText, fieldsText } from "../components/format";
 import { ChevronRightIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 
 // The handlings shown as buttons, in this order; the first that is there is
@@ -33,7 +33,7 @@ const LogLine = ({ line, last, kind }) => {
       <span className="block text-sm"><b>{what}</b>{line.memberName ? ` · ${line.memberName}` : ""}</span>
       <span className="block text-xs text-gray-500">{dateTime(line.at)}</span>
       {line.type === "edited" && line.fields?.length > 0 && (
-        <span className="block text-xs text-gray-500">{line.fields.map((f) => t(`todoField_${f}`)).join(", ")}</span>
+        <span className="block text-xs text-gray-500">{fieldsText(t, line.fields)}</span>
       )}
       {line.comment && <span className="block text-sm italic whitespace-pre-line">”{line.comment}”</span>}
       {line.imageUrl && (
@@ -125,7 +125,7 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
 
   const buttons = BUTTONS.filter((a) => data.actions.includes(a));
   const whyNot = data.whyNot || [];
-  const requires = [localized(data.requiredCertificateName, lang), localized(data.requiredGroupName, lang)].filter(Boolean).join(", ");
+  const requires = requiresText(data, lang);
 
   const kind = data.kind === "routine" ? "routine" : "task";
   // A routine's tasks: the first page with the page, more as they are loaded.

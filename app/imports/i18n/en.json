@@ -1280,7 +1280,7 @@
   "todoField_sharing": "working together",
   "todoActionText_confirm": "Confirm that {{name}} is done.",
   "todoActionText_return": "Say what is missing. The task goes back to whoever did it.",
-  "todoActionText_approve": "The task opens, or goes to its proposer if they want to do it themselves.",
+  "todoActionText_approve": "The task opens, or goes to its proposer if they want to do it themselves and hold what it requires.",
   "todoActionText_reject": "The proposal goes back to its proposer as a draft.",
   "todoActionText_close": "{{name}} is closed without being done.",
   "todoActionText_archive": "The routine is no longer shown among the routines.",
