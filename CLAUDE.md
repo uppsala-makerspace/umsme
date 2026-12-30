@@ -100,7 +100,12 @@ something is done, of a routine or on its own. A task of a routine inherits
 every field it leaves empty (`resolveTask`), as an event does its activity.
 Where one is shown follows its group: the workshop, area of interest or
 course the group belongs to (`groupWorkshopIds`, as for activities), none
-for a function group; there is no workshop field of its own.
+for a function group; there is no workshop field of its own. A routine may
+have *choices* (rooms or free texts, `choices`): a task of it is for one or
+more of them, and the lock on a task under way holds per choice. A routine
+without choices has one implicit choice, the whole routine, and a task for
+no choice holds every choice (`holds` and `statesOf` in `routines.js`): one
+rule, one refusal (`busy`).
 
 - Rules, pure and shared: `common/lib/todoRules.js` (steps, who may do what in
   `taskActions`/`routineActions`, what must be filled in to save and to

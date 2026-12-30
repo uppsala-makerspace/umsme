@@ -38,6 +38,8 @@ const Payload = Match.Maybe({
   groupId: Match.Maybe(String),
   at: Match.Maybe(Date),
   image: Match.Maybe(Image),
+  // The routine's choices a new task is for, or those Gjort and Klar say were done.
+  choiceKeys: Match.Maybe([String]),
 });
 
 const Filters = Match.Maybe({

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import TodoList, { EMPTY_FILTERS } from "./TodoList";
 import {
   sawdust, sandpaper, trash, lens, paperPosted, sandpaperTaken, shelf, sharedTaken, sharedHelping, mineTaken, waiting, proposal, draft, doneToday, doneYesterday, doneEarlier,
+  toilets, toiletsAllBusy, toiletTask, sewingDone,
 } from "../components/fixtures";
 
 const Filtered = (props) => {
@@ -27,6 +28,8 @@ export default {
 export const All = { args: { view: "all", rows: [sawdust, sandpaper, trash, lens, shelf, sharedTaken, mineTaken, waiting, proposal] } };
 export const Open = { args: { view: "open", mayCreate: true, rows: [sawdust, sandpaper], notice: "Tömma spånsugen ligger nu under Mina." } };
 export const Routines = { args: { view: "routines", mayCreate: true, rows: [trash, lens, paperPosted, sandpaperTaken] } };
+// Routines with choices: some under way, then all; their tasks name the choices.
+export const Choices = { args: { view: "all", rows: [toilets, toiletsAllBusy, toiletTask, sewingDone] } };
 export const Mine = { args: { view: "mine", rows: [mineTaken, sharedHelping, waiting, proposal, draft, doneToday] } };
 export const JustWritten = { args: { view: "mine", rows: [mineTaken, waiting, proposal, draft, doneToday], created: "task-t7", notice: "Sparat. Det nya är markerat i listan." } };
 export const Done = { args: { view: "done", rows: [doneToday, doneYesterday, doneEarlier], more: true } };

@@ -2,6 +2,8 @@ import { Meteor } from 'meteor/meteor';
 import { Spaces } from '/imports/common/collections/spaces';
 import { Workshops } from '/imports/common/collections/workshops';
 import { Groups } from '/imports/common/collections/groups';
+import { Routines } from '/imports/common/collections/routines';
+import { Tasks } from '/imports/common/collections/tasks';
 import { recordChange } from '/imports/common/server/auditLog';
 
 /**
@@ -48,8 +50,15 @@ export const spaceLinks = async (docId) => {
   return {
     workshops: mark(await Workshops.find(linkSelector(docId), fields).fetchAsync()),
     groups: mark(await Groups.find(linkSelector(docId), fields).fetchAsync()),
+    // Routines where it is done, or among whose choices it is (removed ones
+    // too: a task still names them), and tasks where they are done.
+    routines: await Routines.find({ $or: [{ spaceId: docId }, { 'choices.spaceId': docId }] }, { fields: { name: 1 } }).fetchAsync(),
+    tasks: await Tasks.find({ spaceId: docId }, { fields: { name: 1, routineId: 1 } }).fetchAsync(),
   };
 };
+
+/** Whether anything links to a space (spaceLinks). */
+export const isLinked = (links) => Object.values(links).some((list) => list.length > 0);
 
 /** @returns {Promise<string>} the new space's id */
 export const createSpace = async (fields, { userId }) => {
@@ -89,9 +98,8 @@ export const updateSpace = async (docId, fields, { userId, expectedUpdatedAt }) 
 export const removeSpace = async (docId, { userId }) => {
   const before = await current(docId);
   if (before.iconFileId) throw new Meteor.Error('has-icon', 'Remove the icon before the space can be deleted');
-  const { workshops, groups } = await spaceLinks(docId);
-  if (workshops.length || groups.length) {
-    throw new Meteor.Error('linked', 'A workshop or group links to this space; remove the links first');
+  if (isLinked(await spaceLinks(docId))) {
+    throw new Meteor.Error('linked', 'A workshop, group, routine or task links to this space; remove the links first');
   }
   await Spaces.removeAsync(docId);
   await recordChange({ userId, domain: DOMAIN, action: 'remove', docId, before });

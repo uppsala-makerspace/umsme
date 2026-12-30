@@ -8,12 +8,18 @@ import { Groups } from '/imports/common/collections/groups';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
 import { Members } from '/imports/common/collections/members';
 import { Workshops } from '/imports/common/collections/workshops';
+import { Spaces } from '/imports/common/collections/spaces';
+import { makeRoutine, makeTask } from '/imports/common/server/seed/todo';
+import { keepFirstUnderway, keepOffered } from '/imports/common/server/todo/tasks';
+import { keepUsedChoices } from '/imports/common/server/todo/fields';
+import { removeSpace, spaceLinks } from '/imports/common/server/spaces/spaces';
+import { choiceType } from '/imports/common/lib/todoValues';
 import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { AuditLog } from '/imports/common/collections/auditLog';
 import {
-  actorFor, createRoutine, updateRoutine, actOnRoutine, removeRoutine, routineUnderway,
+  actorFor, createRoutine, updateRoutine, actOnRoutine, removeRoutine,
   createTask, taskFromRoutine, updateTask, actOnTask, removeTask,
   listView, overview, badgeCount, taskView, routineView, routineTasks, sectionView, adminList, adminDetail,
 } from '/imports/common/server/todo';
@@ -42,6 +48,7 @@ const cleanup = async () => {
   await Members.removeAsync({ _id: { $in: memberIds } });
   await AuditLog.removeAsync({ userId: { $regex: `^${prefix}` } });
   await Certificates.removeAsync({ 'name.sv': { $regex: `^${prefix}` } });
+  await Spaces.removeAsync({ 'name.sv': { $regex: `^${prefix}` } });
   await Meteor.users.removeAsync({ _id: { $regex: `^${prefix}` } });
 };
 
@@ -324,8 +331,215 @@ describe('todo: routines and tasks', function () {
         taskFromRoutine(id, { mode: 'take' }, as('erik')),
       ]);
       assert.deepStrictEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
-      assert.strictEqual(results.find((r) => r.status === 'rejected').reason.error, 'underway');
+      assert.strictEqual(results.find((r) => r.status === 'rejected').reason.error, 'busy');
       assert.strictEqual(await Tasks.find({ routineId: id }).countAsync(), 1);
+    });
+
+    describe('with choices', function () {
+      let toilets;
+      let sewing;
+      let spaces;
+
+      before(async function () {
+        spaces = [];
+        for (const n of [1, 2, 3]) {
+          spaces.push(await Spaces.insertAsync({ spaceId: `${prefix}wc${n}`, floor: 'floor1', name: { sv: `${prefix}Toalett ${n}` } }));
+        }
+        toilets = await createRoutine(complete({
+          name: `${prefix}Städa en toalett`, groupId: steering, choices: spaces.map((spaceId) => ({ spaceId })),
+        }), { mode: 'publish' }, as('anna'));
+        sewing = await createRoutine(complete({
+          name: `${prefix}Översyn av symaskin`, groupId: steering, choices: [{ label: 'Brother' }, { label: 'Husqvarna' }],
+        }), { mode: 'publish' }, as('anna'));
+      });
+
+      const keysOf = async (id) => (await Routines.findOneAsync(id)).choices.map((c) => c.key);
+
+      it('keep their keys when renamed, and refuse one both space and text, or both kinds mixed', async function () {
+        const before = (await Routines.findOneAsync(sewing)).choices;
+        assert.ok(before.every((c) => /^[A-Za-z0-9]+$/.test(c.key)));
+        const routine = await Routines.findOneAsync(sewing);
+        await updateRoutine(sewing, todoFields({ ...todoValues(routine), choices: [{ ...before[0], label: 'Brother (blå)' }, before[1]] }), as('anna'), routine.updatedAt);
+        const after = (await Routines.findOneAsync(sewing)).choices;
+        assert.deepStrictEqual(after.map((c) => c.key), before.map((c) => c.key));
+        assert.strictEqual(after[0].label, 'Brother (blå)');
+        const now = await Routines.findOneAsync(sewing);
+        await rejects(updateRoutine(sewing, { ...todoFields(todoValues(now)), choices: [{ spaceId: spaces[0], label: 'x' }] }, as('anna')), 'bad-value');
+        await rejects(updateRoutine(sewing, { ...todoFields(todoValues(now)), choices: [...after, { spaceId: spaces[0] }] }, as('anna')), 'bad-value');
+      });
+
+      it('must be chosen, and one under way is taken by no other', async function () {
+        const keys = await keysOf(toilets);
+        await rejects(taskFromRoutine(toilets, { mode: 'take' }, as('olle')), 'choices-required');
+        await rejects(taskFromRoutine(toilets, { mode: 'take', choiceKeys: ['nope'] }, as('olle')), 'bad-value');
+        const first = await taskFromRoutine(toilets, { mode: 'take', choiceKeys: [keys[1], keys[0]] }, as('olle'));
+        // Only the keys, in the routine's order; named as the space is.
+        assert.deepStrictEqual((await Tasks.findOneAsync(first)).choiceKeys, [keys[0], keys[1]]);
+        assert.deepStrictEqual((await taskView(first, as('olle'))).choices.map((c) => c.label.sv), [`${prefix}Toalett 1`, `${prefix}Toalett 2`]);
+        await rejects(taskFromRoutine(toilets, { mode: 'post', choiceKeys: [keys[0]] }, as('erik')), 'busy');
+        // The third is free: the routine may still be taken, and shows in Alla.
+        const view = await routineView(toilets, as('erik'));
+        assert.ok(view.actions.includes('take'));
+        assert.deepStrictEqual(view.choices.map((c) => !!c.busy), [true, true, false]);
+        assert.ok((await listView('all', as('erik'), { search: 'Städa en toalett' })).rows.some((r) => r._id === toilets));
+        const posted = await taskFromRoutine(toilets, { mode: 'post', choiceKeys: [keys[2]] }, as('erik'));
+        // Now nothing is left: Ta is gone, and Alla shows the tasks instead.
+        const full = await routineView(toilets, as('erik'));
+        assert.ok(!full.actions.includes('take'));
+        assert.ok(full.choices.every((c) => c.busy));
+        const all = (await listView('all', as('erik'), { search: 'Städa en toalett' })).rows;
+        assert.ok(!all.some((r) => r._id === toilets));
+        assert.ok(all.some((r) => r._id === posted));
+        await actOnTask(posted, 'close', {}, as('anna'));
+      });
+
+      it('let Klar say which were done, freeing the others', async function () {
+        const task = await Tasks.findOneAsync({ routineId: toilets, status: 'inProgress' });
+        const [k1, k2] = task.choiceKeys;
+        await rejects(actOnTask(task._id, 'complete', { choiceKeys: ['nope'] }, as('olle')), 'choices-required');
+        await actOnTask(task._id, 'complete', { choiceKeys: [k1] }, as('olle'));
+        const done = await Tasks.findOneAsync(task._id);
+        assert.deepStrictEqual(done.choiceKeys, [k1]);
+        const line = await TaskLog.findOneAsync({ taskId: task._id, type: 'completed' });
+        assert.deepStrictEqual(line.choicesLeft, [k2]);
+        const shown = (await taskView(task._id, as('olle'))).log.find((l) => l.type === 'completed');
+        assert.deepStrictEqual(shown.choicesLeft, [{ sv: `${prefix}Toalett 2` }]);
+        const view = await routineView(toilets, as('erik'));
+        const first = view.choices.find((c) => c.key === k1);
+        assert.ok(first.lastDoneAt instanceof Date);
+        assert.strictEqual(view.choices.find((c) => c.key === k2).busy, null);
+      });
+
+      it('are done two at once with Gjort', async function () {
+        const keys = await keysOf(sewing);
+        const id = await taskFromRoutine(sewing, { mode: 'done', choiceKeys: keys }, as('erik'));
+        const task = await Tasks.findOneAsync(id);
+        assert.deepStrictEqual([task.status, task.choiceKeys.length], ['done', 2]);
+        const row = (await listView('done', as('erik'))).rows.find((r) => r._id === id);
+        assert.deepStrictEqual(row.choices.map((c) => c.label), ['Brother (blå)', 'Husqvarna']);
+      });
+
+      it('keep one removed while a task names it, offered no more', async function () {
+        const id = await createRoutine(complete({
+          name: `${prefix}Borttagna val`, groupId: steering, choices: [{ label: 'A' }, { label: 'B' }, { label: 'C' }],
+        }), { mode: 'publish' }, as('anna'));
+        const [a, b, c] = await keysOf(id);
+        const taskId = await taskFromRoutine(id, { mode: 'done', choiceKeys: [a] }, as('erik'));
+        const routine = await Routines.findOneAsync(id);
+        // A and B left out of the form: A, done once, stays removed; B goes.
+        await updateRoutine(id, todoFields({ ...todoValues(routine), choices: todoValues(routine).choices.filter((x) => x.key === c) }), as('anna'), routine.updatedAt);
+        assert.deepStrictEqual((await Routines.findOneAsync(id)).choices, [{ key: c, label: 'C' }, { key: a, label: 'A', removed: true }]);
+        assert.deepStrictEqual(todoValues(await Routines.findOneAsync(id)).choices.map((x) => x.key), [c]);
+        await rejects(taskFromRoutine(id, { mode: 'take', choiceKeys: [a] }, as('olle')), 'bad-value');
+        assert.deepStrictEqual((await routineView(id, as('olle'))).choices.map((x) => x.key), [c]);
+        assert.deepStrictEqual((await taskView(taskId, as('olle'))).choices.map((x) => x.label), ['A']);
+        // A key made up is not taken: it becomes a new choice.
+        const now = await Routines.findOneAsync(id);
+        await updateRoutine(id, { ...todoFields(todoValues(now)), choices: [{ key: c, label: 'C' }, { key: b, label: 'B igen' }, { key: 'madeUp', label: 'D' }] }, as('anna'));
+        const after = (await Routines.findOneAsync(id)).choices.filter((x) => !x.removed);
+        assert.strictEqual(after[1].key === b || after[1].key === 'madeUp', false);
+        assert.strictEqual(after[2].key === 'madeUp', false);
+      });
+
+      it('are seeded as the server makes them', async function () {
+        const choices = [{ key: 'wc1', spaceId: spaces[0] }, { key: 'm1', label: 'Brother 1' }];
+        const _id = await makeRoutine({ ...complete({ name: `${prefix}Seedad`, groupId: steering }), choices, createdByMemberId: ids.anna, createdAt: new Date() });
+        assert.deepStrictEqual((await Routines.findOneAsync(_id)).choices, choices);
+        const taskId = await makeTask({
+          routine: { _id, groupId: steering }, status: 'done', createdByMemberId: ids.anna, createdAt: new Date(), doneBy: ids.anna, doneAt: new Date(), choiceKeys: ['wc1', 'm1'],
+        });
+        assert.deepStrictEqual((await taskView(taskId, as('anna'))).choices.map((c) => c.label.sv || c.label), [`${prefix}Toalett 1`, 'Brother 1']);
+      });
+
+      it('added while a task of the whole routine is under way are held by it', async function () {
+        const id = await createRoutine(complete({ name: `${prefix}Utan val först`, groupId: steering }), { mode: 'publish' }, as('anna'));
+        const whole = await taskFromRoutine(id, { mode: 'take' }, as('olle'));
+        const routine = await Routines.findOneAsync(id);
+        await updateRoutine(id, todoFields({ ...todoValues(routine), choices: [{ label: 'Övre' }, { label: 'Nedre' }] }), as('anna'), routine.updatedAt);
+        const [upper] = await keysOf(id);
+        // The task for no choice holds them all: nothing is left, and one goes to it.
+        await rejects(taskFromRoutine(id, { mode: 'take', choiceKeys: [upper] }, as('erik')), 'busy');
+        const view = await routineView(id, as('erik'));
+        assert.deepStrictEqual([view.blocked, view.underway?.taskId], [true, whole]);
+        assert.ok(view.choices.every((c) => c.busy?.taskId === whole));
+        // It is for every choice, and says so.
+        assert.deepStrictEqual((await taskView(whole, as('olle'))).choices.map((c) => c.label), ['Övre', 'Nedre']);
+        await actOnTask(whole, 'complete', {}, as('olle'));
+        // Done, it was done for every choice.
+        const after = await routineView(id, as('erik'));
+        assert.deepStrictEqual([after.blocked, after.underway], [false, null]);
+        assert.ok(after.choices.every((c) => c.lastDoneAt instanceof Date && !c.busy));
+        const one = await taskFromRoutine(id, { mode: 'take', choiceKeys: [upper] }, as('erik'));
+        // One choice taken: the other is free, and the routine is not shown as under way.
+        const half = await routineView(id, as('olle'));
+        assert.deepStrictEqual([half.blocked, half.underway], [false, null]);
+        await actOnTask(one, 'release', {}, as('erik'));
+      });
+
+      it('all removed leave a task for one of them holding the whole routine', async function () {
+        const id = await createRoutine(complete({ name: `${prefix}Val tas bort`, groupId: steering, choices: [{ label: 'X' }, { label: 'Y' }] }), { mode: 'publish' }, as('anna'));
+        const [x] = await keysOf(id);
+        const taskId = await taskFromRoutine(id, { mode: 'take', choiceKeys: [x] }, as('olle'));
+        const routine = await Routines.findOneAsync(id);
+        await updateRoutine(id, todoFields({ ...todoValues(routine), choices: [] }), as('anna'), routine.updatedAt);
+        await rejects(taskFromRoutine(id, { mode: 'take' }, as('erik')), 'busy');
+        assert.strictEqual((await routineView(id, as('erik'))).underway.taskId, taskId);
+      });
+
+      it('stay rooms in the form when one is emptied', async function () {
+        const values = todoValues(await Routines.findOneAsync(toilets));
+        assert.ok(values.choices.every((c) => c.type === 'space'));
+        assert.strictEqual(choiceType({ ...values.choices[0], spaceId: '' }), 'space');
+        assert.ok(!('type' in todoFields(values).choices[0]), 'the form\'s type is not sent');
+      });
+
+      it('keep a space they name from being deleted, and listed as linked', async function () {
+        const links = await spaceLinks(spaces[0]);
+        assert.ok(links.routines.some((r) => r._id === toilets));
+        await rejects(removeSpace(spaces[0], { userId: null }), 'linked');
+      });
+
+      it('settle three overlapping tasks made at once in the order made', async function () {
+        const id = await createRoutine(complete({ name: `${prefix}Tre samtidigt`, groupId: steering, choices: [{ label: 'P' }, { label: 'Q' }] }), { mode: 'publish' }, as('anna'));
+        const [p, q] = await keysOf(id);
+        const at = (n) => new Date(Date.UTC(2026, 0, 1, 0, 0, n));
+        const make = (choiceKeys, n) => Tasks.insertAsync({ routineId: id, groupId: steering, status: 'inProgress', choiceKeys, takenByMemberId: ids.olle, createdByMemberId: ids.olle, createdAt: at(n), updatedAt: at(n), statusChangedAt: at(n) });
+        const a = await make([p], 1);
+        const b = await make([p, q], 2);
+        const c = await make([q], 3);
+        // C settles before B is removed: B, removed for A, does not remove C.
+        await keepFirstUnderway(id, c);
+        await rejects(keepFirstUnderway(id, b), 'busy');
+        await keepFirstUnderway(id, a);
+        assert.deepStrictEqual((await Tasks.find({ routineId: id }).fetchAsync()).map((t) => t._id).sort(), [a, c].sort());
+      });
+
+      it('keep a choice removed while a task is made of it, named', async function () {
+        const id = await createRoutine(complete({ name: `${prefix}Ändras samtidigt`, groupId: steering, choices: [{ label: 'R' }, { label: 'S' }] }), { mode: 'publish' }, as('anna'));
+        const before = await Routines.findOneAsync(id);
+        const [r, sKey] = before.choices.map((c) => c.key);
+        // The edit, having found R unused, drops it; a task for R is made meanwhile.
+        const after = { ...before, choices: [before.choices[1]] };
+        await Routines.updateAsync(id, { $set: { choices: after.choices } });
+        const taskId = await Tasks.insertAsync({ routineId: id, groupId: steering, status: 'inProgress', choiceKeys: [r], takenByMemberId: ids.olle, createdByMemberId: ids.olle, createdAt: new Date(), updatedAt: new Date(), statusChangedAt: new Date() });
+        // Its check after the save puts R back, removed, so the task keeps its name.
+        await keepUsedChoices(before, after);
+        assert.deepStrictEqual((await Routines.findOneAsync(id)).choices, [{ key: sKey, label: 'S' }, { key: r, label: 'R', removed: true }]);
+        // Made after the edit, a task for a choice no longer offered is removed.
+        await rejects(keepOffered(id, taskId, [r]), 'conflict');
+        assert.strictEqual(await Tasks.findOneAsync(taskId), undefined);
+      });
+
+      it('make one task of the same choice taken by two at the same moment', async function () {
+        const [, , k3] = await keysOf(toilets);
+        const results = await Promise.allSettled([
+          taskFromRoutine(toilets, { mode: 'take', choiceKeys: [k3] }, as('olle')),
+          taskFromRoutine(toilets, { mode: 'take', choiceKeys: [k3] }, as('erik')),
+        ]);
+        assert.deepStrictEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+        assert.strictEqual(results.find((r) => r.status === 'rejected').reason.error, 'busy');
+        assert.strictEqual(await Tasks.find({ routineId: toilets, choiceKeys: k3, status: 'inProgress' }).countAsync(), 1);
+      });
     });
 
     it('take a photo with a comment, as tasks do', async function () {
@@ -352,8 +566,8 @@ describe('todo: routines and tasks', function () {
       const view = await taskView(taskId, as('olle'));
       assert.strictEqual(view.name, `${prefix}Sopa golvet`);
       assert.deepStrictEqual(view.actions, ['complete', 'release', 'comment']);
-      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'underway');
-      await rejects(taskFromRoutine(routineId, { mode: 'done', comment: 'Sopat' }, as('erik')), 'underway');
+      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'busy');
+      await rejects(taskFromRoutine(routineId, { mode: 'done', comment: 'Sopat' }, as('erik')), 'busy');
       const page = await routineView(routineId, as('erik'));
       // Its page and its row say where the task is, and lists its tasks.
       assert.deepStrictEqual(page.underway, { taskId, status: 'inProgress' });
@@ -369,7 +583,7 @@ describe('todo: routines and tasks', function () {
       // Its group correcting the task's instruction does not free the routine.
       const before = await Tasks.findOneAsync(taskId);
       await updateTask(taskId, { instruction: 'Sopa även under bänkarna' }, as('anna'), before.updatedAt);
-      assert.deepStrictEqual(await routineUnderway(routineId), { taskId, status: 'inProgress' });
+      assert.deepStrictEqual((await routineView(routineId, as('erik'))).underway, { taskId, status: 'inProgress' });
       // Released, a task taken from a routine is closed: the routine is there to take again.
       await actOnTask(taskId, 'release', {}, as('olle'));
       assert.strictEqual((await Tasks.findOneAsync(taskId)).status, 'closed');
@@ -394,11 +608,11 @@ describe('todo: routines and tasks', function () {
       assert.deepStrictEqual(routine.tasks.rows.slice(0, 1).map((c) => [c.taskId, c.status]), [[taskId, 'open']]);
       assert.ok(routine.tasks.rows[0].byName, 'who posted it is named');
       assert.ok(!routine.actions.includes('post'), 'posted once, not again');
-      await rejects(taskFromRoutine(routineId, { mode: 'post' }, as('erik')), 'underway');
+      await rejects(taskFromRoutine(routineId, { mode: 'post' }, as('erik')), 'busy');
       // Not Ta or Gjort on the routine: the posted task, where its page points.
       assert.deepStrictEqual(routine.underway, { taskId, status: 'open' });
-      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'underway');
-      await rejects(taskFromRoutine(routineId, { mode: 'done' }, as('erik')), 'underway');
+      await rejects(taskFromRoutine(routineId, { mode: 'take' }, as('erik')), 'busy');
+      await rejects(taskFromRoutine(routineId, { mode: 'done' }, as('erik')), 'busy');
       await actOnTask(taskId, 'take', {}, as('erik'));
       // Released, a posted one stays open.
       await actOnTask(taskId, 'release', {}, as('erik'));

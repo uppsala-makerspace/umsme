@@ -17,6 +17,7 @@ import { FORM_WIDTH, PageTabs, TabPanel, TabToolbar } from '../components/PageTa
 import { ReferenceKind } from '../components/ReferenceKind';
 import { workshopPath } from '../workshops/paths';
 import { groupPath } from '../groups/paths';
+import { todoPath } from '../todo/paths';
 import { spacePath } from './paths';
 
 
@@ -43,7 +44,8 @@ export const SpaceForm = ({
   const [confirming, setConfirming] = useState(false);
   const text = (name) => ({ value: values[name], onChange: (e) => onChange(name, e.target.value) });
   const title = [space?.name?.sv, space?.name?.en].filter(Boolean).join(' / ');
-  const linked = links && (links.workshops.length + links.groups.length) > 0;
+  const linkCount = links ? Object.values(links).reduce((n, list) => n + list.length, 0) : 0;
+  const linked = linkCount > 0;
   const blocked = space?.iconFileId || linked;
   const form = (
     <Box component="form" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
@@ -96,7 +98,7 @@ export const SpaceForm = ({
       {isNew ? <Box sx={{ maxWidth: FORM_WIDTH }}>{form}</Box> : (
         <>
           <PageTabs
-            tabs={TABS.map(([value, label]) => ({ value, label, count: value === 'references' && links ? links.workshops.length + links.groups.length : undefined }))}
+            tabs={TABS.map(([value, label]) => ({ value, label, count: value === 'references' && links ? linkCount : undefined }))}
             value={shown} onChange={onTab} href={(t) => spacePath(space._id, t)} />
           <TabPanel value="details" shown={shown} label="Details" form>{form}</TabPanel>
           <TabPanel value="icon" shown={shown} label="Icon" form>
@@ -110,11 +112,13 @@ export const SpaceForm = ({
           </TabPanel>
           <TabPanel value="references" shown={shown} label="References">
             <>
-              <TabToolbar note={!links ? 'Looking…' : linked ? 'While anything here refers to it, the space can not be deleted.' : 'No workshops or groups have this space.'} />
+              <TabToolbar note={!links ? 'Looking…' : linked ? 'While anything here refers to it, the space can not be deleted.' : 'No workshops, groups, routines or tasks have this space.'} />
               {links && (
                 <>
                   <ReferenceKind title="Workshops and areas of interest" items={links.workshops} render={(w) => <><Link href={workshopPath(w._id)}>{w.name?.sv || w._id}</Link>{primary(w)}</>} />
                   <ReferenceKind title="Groups" items={links.groups} render={(g) => <><Link href={groupPath(g._id)}>{g.name?.sv || g._id}</Link>{primary(g)}</>} />
+                  <ReferenceKind title="Routines (where, or as a choice)" items={links.routines || []} render={(r) => <Link href={todoPath('routine', r._id)}>{r.name || r._id}</Link>} />
+                  <ReferenceKind title="Tasks" items={links.tasks || []} render={(t) => <Link href={todoPath('task', t._id)}>{t.name || 'A task of a routine'}</Link>} />
                 </>
               )}
             </>

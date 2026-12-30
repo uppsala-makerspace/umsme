@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
-import { PlusIcon, XMarkIcon } from "@heroicons/react/20/solid";
+import { PlusIcon, XMarkIcon, ChevronUpIcon, ChevronDownIcon } from "@heroicons/react/20/solid";
 import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS } from "/imports/common/lib/todoRules";
 import { localized } from "/imports/common/lib/groupRules";
 import { groupWorkshopIds } from "/imports/common/lib/activityRules";
@@ -9,7 +9,7 @@ import Button from "/imports/components/Button";
 import ImageCard from "../../activities/components/ImageCard";
 import { TextField, SelectField, CheckField, Field, Card, control } from "../../activities/components/fields";
 import { estimateText, levelText, fieldsText } from "../components/format";
-import { todoMissing } from "/imports/common/lib/todoValues";
+import { todoMissing, choiceType, choicesKind, newChoice, moveItem } from "/imports/common/lib/todoValues";
 import GroupSelect from "../../../components/GroupSelect";
 
 // What a new one may become, by whether one manages its group: published at
@@ -53,6 +53,78 @@ const Steps = ({ steps, onChange, inheritedCount }) => {
       </button>
     </Field>
   );
+};
+
+/**
+ * A routine's choices ("Gäller"): rooms and free texts in the order they are
+ * offered, one of which a task of it is for, picked when taking, doing or
+ * posting it. All rooms (chosen among the spaces) or all texts, never mixed:
+ * the first one added decides. Moved up and down and removed. A new one has
+ * no key: the server gives it one.
+ */
+const ChoicesEditor = ({ choices, spaces, onChange }) => {
+  const { t } = useTranslation();
+  const set = (i, change) => onChange(choices.map((c, j) => (j === i ? { ...c, ...change } : c)));
+  const move = (i, by) => onChange(moveItem(choices, i, by));
+  const add = (type) => onChange([...choices, newChoice(type)]);
+  // Rooms or free choices, as the first one is; either while there are none.
+  const kind = choicesKind(choices);
+  const iconButton = "shrink-0 p-1 bg-transparent border-0 cursor-pointer text-gray-500 disabled:opacity-30";
+  return (
+    <Field id="todo-choice-0" label={t("todoChoicesLabel")} note={t("todoOptional")} hint={t("todoChoicesHint")}>
+      <ol className="list-none m-0 p-0">
+        {choices.map((c, i) => {
+          const n = i + 1;
+          return (
+            // eslint-disable-next-line react/no-array-index-key
+            <li key={c.key || `new-${i}`} className="flex items-center gap-1 mb-2">
+              {choiceType(c) === "space" ? (
+                <span className="relative flex-1 min-w-0">
+                  <select id={`todo-choice-${i}`} className={`${control} appearance-none pr-10`} value={c.spaceId} aria-label={t("todoChoiceN", { n })}
+                    onChange={(e) => set(i, { spaceId: e.target.value })}>
+                    <option value="">{t("todoChooseSpace")}</option>
+                    {spaces.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600" aria-hidden="true" />
+                </span>
+              ) : (
+                <input id={`todo-choice-${i}`} className={control} value={c.label} maxLength={100} aria-label={t("todoChoiceN", { n })}
+                  placeholder={t("todoChoicePlaceholder")} onChange={(e) => set(i, { label: e.target.value })} />
+              )}
+              <button type="button" className={iconButton} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t("todoChoiceUp", { n })}>
+                <ChevronUpIcon className="w-5 h-5" aria-hidden="true" />
+              </button>
+              <button type="button" className={iconButton} disabled={i === choices.length - 1} onClick={() => move(i, 1)} aria-label={t("todoChoiceDown", { n })}>
+                <ChevronDownIcon className="w-5 h-5" aria-hidden="true" />
+              </button>
+              <button type="button" className={iconButton} onClick={() => onChange(choices.filter((_, j) => j !== i))} aria-label={t("todoChoiceRemove", { n })}>
+                <XMarkIcon className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="flex flex-wrap gap-4">
+        {kind !== "text" && (
+          <button type="button" onClick={() => add("space")} className="flex items-center gap-1 text-sm bg-transparent border-0 p-0 cursor-pointer underline">
+            <PlusIcon className="w-4 h-4" aria-hidden="true" />{t("todoAddChoiceSpace")}
+          </button>
+        )}
+        {kind !== "space" && (
+          <button type="button" onClick={() => add("text")} className="flex items-center gap-1 text-sm bg-transparent border-0 p-0 cursor-pointer underline">
+            <PlusIcon className="w-4 h-4" aria-hidden="true" />{t("todoAddChoiceText")}
+          </button>
+        )}
+      </div>
+    </Field>
+  );
+};
+
+ChoicesEditor.propTypes = {
+  choices: PropTypes.arrayOf(PropTypes.shape({ key: PropTypes.string, spaceId: PropTypes.string, label: PropTypes.string, type: PropTypes.string })).isRequired,
+  // The spaces to choose, as options ({value, label}).
+  spaces: PropTypes.arrayOf(PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })).isRequired,
+  onChange: PropTypes.func.isRequired,
 };
 
 /**
@@ -154,6 +226,7 @@ const TodoEditForm = ({
         <SelectField id="todo-space" label={t("todoSpaceLabel")} note={t("todoSpaceQualifier")}
           hint={t("todoSpaceHint")} value={values.spaceId} onChange={set("spaceId")}
           empty={empty("spaceId", (id) => name(choices.spaces, id))} options={options(choices.spaces)} />
+        {kind === "routine" && <ChoicesEditor choices={values.choices || []} spaces={options(choices.spaces)} onChange={set("choices")} />}
       </Card>
 
       <Card title={t("todoCardHow")} kind={kind}>

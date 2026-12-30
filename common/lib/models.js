@@ -2075,6 +2075,16 @@ export const models = {
   routine: {
     ...todoFields(),
     groupId: { label: "Responsible group", type: String, max: 50, optional: true },
+    // What a task of it is for, picked when taking, doing or posting it: a
+    // space (`spaceId`) or a free choice (`label`), in this order. `key`
+    // stays when a choice is renamed, so that what was done follows it.
+    choices: { label: "Choices", type: Array, optional: true },
+    "choices.$": { type: Object },
+    "choices.$.key": { type: String, max: 30 },
+    "choices.$.spaceId": { type: String, max: 50, optional: true },
+    "choices.$.label": { type: String, max: 100, optional: true },
+    // Removed from the routine, kept for the tasks done of it to be named.
+    "choices.$.removed": { type: Boolean, optional: true },
     status: { label: "Status", type: String, allowedValues: ROUTINE_STATUSES },
     createdByMemberId: { label: "Created by", type: String, max: 50 },
     createdAt: { label: "Created", type: Date },
@@ -2088,6 +2098,10 @@ export const models = {
     ...todoFields(),
     routineId: { label: "Routine", type: String, max: 50, optional: true },
     groupId: { label: "Responsible group", type: String, max: 50, optional: true },
+    // The keys of the routine's choices it is for (routine.choices), named
+    // as the routine names them.
+    choiceKeys: { label: "Choices", type: Array, optional: true },
+    "choiceKeys.$": { type: String, max: 30 },
     status: {
       label: "Status", type: String,
       allowedValues: TASK_STATUSES,
@@ -2128,6 +2142,9 @@ export const models = {
     // The fields an edit changed.
     fields: { type: Array, optional: true },
     "fields.$": { type: String, max: 50 },
+    // The keys of the choices one said done without doing, left for another task.
+    choicesLeft: { type: Array, optional: true },
+    "choicesLeft.$": { type: String, max: 30 },
   },
   // The public website's filter, shared by groups, workshops, areas of
   // interest, activities and events: a list board and admin keep. The slug is

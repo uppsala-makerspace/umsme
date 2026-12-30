@@ -1,4 +1,5 @@
 import { localized } from "/imports/common/lib/groupRules";
+import { choiceLabel } from "/imports/common/lib/todoValues";
 import { day, clock } from "/imports/common/lib/activityValues";
 
 /**
@@ -106,12 +107,30 @@ export const fieldsText = (t, fields) => fields.map((f) => t(`todoField_${f}`)).
 export const requiresText = (row, lang) =>
   [localized(row.requiredCertificateName, lang), localized(row.requiredGroupName, lang)].filter(Boolean).join(", ");
 
+/** A choice's name: a free one's text, a space's name in the language. */
+export const choiceText = (choice, lang) => choiceLabel(choice.label, lang);
+
+/** When a choice was last done, or that it never was. */
+export const lastDoneText = (t, at) => (at ? t("todoChoiceLastDone", { when: whenText(t, at) }) : t("todoChoiceNeverDone"));
+
+/** A task's name with the choices it is for: "Städa en toalett · Toalett 2, Toalett 4". */
+export const nameText = (row, lang) => {
+  const chosen = row.kind === "task" && row.choices?.length ? row.choices.map((c) => choiceText(c, lang)).join(", ") : "";
+  return [row.name, chosen].filter(Boolean).join(" · ");
+};
+
+/** How many of a routine's choices are under way, and of how many: {busy, total}, or null without choices. */
+export const choicesBusy = (row) => (row.kind === "routine" && row.choices?.length
+  ? { busy: row.choices.filter((c) => c.busy).length, total: row.choices.length }
+  : null);
+
 /** The method error's text, or the general one. */
 export const errorText = (t, err) => {
   if (!err) return null;
   if (err.error === "photo-required") return t("todoPhotoRequiredError");
   if (err.error === "conflict") return t("todoConflictError");
-  if (err.error === "underway") return t("todoUnderwayError");
+  if (err.error === "busy") return t("todoBusyError");
+  if (err.error === "choices-required") return t("todoChoicesRequiredError");
   if (err.error === "not-allowed") return t("todoNotAllowedError");
   if (err.error === "not-found") return t("todoNotFound");
   if (["time-invalid", "time-future", "time-too-old"].includes(err.error)) return t(`todoError_${err.error}`);

@@ -173,7 +173,7 @@ describe('todo rules', function () {
       const routine = { ...base, status: 'published', createdByMemberId: 'other' };
       assert.deepStrictEqual(why(routine, { active: false }, 'routine'), ['takeNotActive']);
       // With a task under way the page says where it is instead.
-      assert.deepStrictEqual(why(routine, { active: false, underway: true }, 'routine'), []);
+      assert.deepStrictEqual(why(routine, { active: false, blocked: true }, 'routine'), []);
     });
   });
 
@@ -199,7 +199,7 @@ describe('todo rules', function () {
     });
     it('lets them change an archived routine', function () {
       const archived = { ...base, status: 'archived', createdByMemberId: 'other' };
-      const full = { ...who({ memberId: 'board', isAdminish: true, manages: true, full: true }), underway: false };
+      const full = { ...who({ memberId: 'board', isAdminish: true, manages: true, full: true }), blocked: false };
       assert.deepStrictEqual(routineActions(archived, full), ['restore', 'comment', 'edit']);
     });
   });
@@ -207,17 +207,17 @@ describe('todo rules', function () {
   describe('what one may do with a routine', function () {
     const routine = { ...base, status: 'published', createdByMemberId: 'other' };
     it('lets anyone who may take, do and post it, while no task of it is under way', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who(), underway: false }), ['take', 'done', 'post']);
-      assert.deepStrictEqual(routineActions({ ...routine, confirmation: 'after' }, { ...who(), underway: false }), ['take', 'post']);
-      assert.deepStrictEqual(routineActions(routine, { ...who({ active: false }), underway: false }), []);
+      assert.deepStrictEqual(routineActions(routine, { ...who(), blocked: false }), ['take', 'done', 'post']);
+      assert.deepStrictEqual(routineActions({ ...routine, confirmation: 'after' }, { ...who(), blocked: false }), ['take', 'post']);
+      assert.deepStrictEqual(routineActions(routine, { ...who({ active: false }), blocked: false }), []);
     });
     it('offers none of them while a task of it is under way: one acts on that task', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who(), underway: true }), []);
+      assert.deepStrictEqual(routineActions(routine, { ...who(), blocked: true }), []);
     });
     it('lets its group edit, archive and restore it', function () {
-      assert.deepStrictEqual(routineActions(routine, { ...who({ manages: true }), underway: true }), ['edit', 'archive', 'comment']);
-      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who({ manages: true }), underway: false }), ['restore', 'comment']);
-      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who(), underway: false }), []);
+      assert.deepStrictEqual(routineActions(routine, { ...who({ manages: true }), blocked: true }), ['edit', 'archive', 'comment']);
+      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who({ manages: true }), blocked: false }), ['restore', 'comment']);
+      assert.deepStrictEqual(routineActions({ ...routine, status: 'archived' }, { ...who(), blocked: false }), []);
     });
   });
 });

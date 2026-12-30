@@ -1,5 +1,5 @@
 import TodoDetail from "./TodoDetail";
-import { taskPage, routinePage, sharedTaken, sharedHelping } from "../components/fixtures";
+import { taskPage, routinePage, sharedTaken, sharedHelping, toilets, toiletTask } from "../components/fixtures";
 
 export default {
   title: "Pages/Todo/Detail",
@@ -33,6 +33,25 @@ export const RoutinePosted = {
       log: [...routinePage.log],
     },
   },
+};
+// With choices: each with when it was last done, or where its task is.
+export const RoutineChoices = {
+  args: {
+    data: {
+      ...routinePage, ...toilets, imageUrl: null, instruction: "Torka av ytor, fyll på papper och tvål, moppa golvet.", checklist: [],
+      tasks: {
+        rows: [
+          { taskId: "t15", status: "inProgress", byName: "Maja Medlem", at: new Date(), choiceNames: ["Toalett 2"] },
+          { taskId: "t16", status: "open", byName: "Lena Lokal", at: new Date(), choiceNames: ["Toalett 3"] },
+          { taskId: "t18", status: "done", byName: "Bo Bas", at: new Date(Date.now() - 86400000), choiceNames: ["Toalett 5", "Toalett 1"] },
+        ],
+        more: false,
+      },
+    },
+  },
+};
+export const TaskWithChoices = {
+  args: { data: { ...taskPage, ...toiletTask, confirmation: "none", contactName: null, log: [{ _id: "l1", type: "took", at: new Date(), memberName: "Maja Medlem" }] } },
 };
 export const MustBeConfirmed = {
   args: { data: { ...taskPage, status: "open", doneByName: null, actions: ["take"], whyNot: ["doneConfirmedAfter"], log: taskPage.log.slice(0, 1) } },

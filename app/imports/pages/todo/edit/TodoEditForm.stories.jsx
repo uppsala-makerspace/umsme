@@ -40,6 +40,24 @@ export const NewTaskInOwnGroup = {
 };
 export const NewTaskProposed = { args: { kind: "task", isNew: true, initial: todoValues(null, { groupId: "g2" }) } };
 export const NewRoutineEmpty = { args: { kind: "routine", isNew: true, initial: todoValues(null) } };
+// Rooms as choices: only more rooms may be added.
+export const RoutineWithChoices = {
+  args: {
+    kind: "routine",
+    initial: todoValues({
+      ...routineFields, name: "Städa en toalett", groupId: "g1", choices: [{ key: "c1", spaceId: "s1" }, { key: "c2", spaceId: "s2" }],
+    }),
+  },
+};
+// Free choices, for what has no space of its own: only more of them.
+export const RoutineWithFreeChoices = {
+  args: {
+    kind: "routine",
+    initial: todoValues({
+      ...routineFields, name: "Översyn av symaskin", groupId: "g1", choices: [{ key: "c3", label: "Brother 1" }, { key: "c4", label: "Husqvarna" }],
+    }),
+  },
+};
 export const EditTaskFromRoutine = {
   args: {
     kind: "task", initial: todoValues({ name: "", doneMeans: "Säcken är bytt och sugen går." }),

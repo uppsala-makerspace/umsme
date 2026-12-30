@@ -198,6 +198,36 @@ plus stängd (behövs inte längre) och avslaget förslag.
   Bo Bas håller på" (`others`: de andra, utan en själv). Hjälpare räknas i Mina, Pågående
   och den röda siffran som den som tog den.
 
+### Val på rutiner
+
+- En rutin kan ha val (`choices`, under Gäller), en ordnad lista med antingen bara rum
+  (`spaceId`) eller bara fria val (`label`), aldrig blandat, till exempel "Städa en toalett"
+  med Toalett 1–5 eller "Översyn av symaskin" med maskinerna. Formuläret erbjuder bara det
+  slag som det första valet har. Varje val har en egen nyckel (`key`), så att
+  historiken följer med när det byter namn. Valen hör till rutinen, inte till de delade
+  fälten; de som hanterar gruppen ändrar dem som rutinens övriga fält, aldrig på stående fot.
+  Ett val som tas bort men som en uppgift gäller ligger kvar på rutinen, märkt `removed`,
+  så att uppgiften behåller sitt namn; det erbjuds inte längre. Ett oanvänt val försvinner.
+- Ta, Gjort och Lägg ut på en rutin med val kräver att man väljer ett eller flera lediga val.
+  Uppgiften gäller de valda (bara nycklarna, `choiceKeys`; namnen slås upp i rutinen) och heter
+  "Städa en toalett · Toalett 2, Toalett 4". Inför en städdag kan man lägga ut alla fem som
+  en uppgift, gärna med Hjälpas åt.
+- Ett val är upptaget när en uppgift av rutinen som är utlagd, pågår eller väntar på
+  bekräftelse gäller det. Rutinen erbjuder Ta, Gjort och Lägg ut så länge något val är ledigt;
+  spärren för en uppgift på gång gäller per val. Under Alla döljs rutinen först när alla val
+  är upptagna, och raden säger "2 av 5 på gång".
+- En regel för alla rutiner: en rutin utan val har ett underförstått val, hela rutinen. En
+  uppgift utan nycklar håller alla val, en med nycklar just dem (`holds` i `routines.js`), och
+  rutinen är spärrad när alla val hålls. Läggs val till medan en uppgift för hela rutinen är på
+  gång håller den alla de nya, visar dem som vad den gäller och kan smalnas av med Klar som
+  andra (`keysOfTask`); när den är klar räknas den som gjord för vart och ett. Tas
+  alla val bort håller en uppgift på gång för ett av dem hela rutinen. Hålls allt av en enda
+  uppgift länkar rutinen till den, annars "5 av 5 på gång". Ett fel för allt: `busy`.
+- Klar (och Gjort på en utlagd uppgift) får smalna av valen: de man inte hann blir lediga
+  igen och står i loggen ("Inte gjort: Toalett 3").
+- I valet och på rutinens sida står varje val med när det senast gjordes, räknat ur de klara
+  uppgifterna, och upptagna val med var deras uppgift är. Rummen länkar till kartan.
+
 ## Faser
 
 1. **Datamodell och regler**: kollektioner `Routines`, `Tasks`, `TaskEvents` med scheman;

@@ -53,8 +53,8 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
       else await reload();
       refetch({ background: true });
     } catch (err) {
-      if (err.error === "conflict" || err.error === "underway") {
-        // Someone got there first (or posted or took the routine's task):
+      if (["conflict", "busy"].includes(err.error)) {
+        // Someone got there first (or posted or took a task of the routine for it):
         // show the page as it now is.
         setOpen(null);
         setError(errorText(t, err));
@@ -66,9 +66,12 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
     }
   };
 
+  // A routine with choices asks which first, for Ta too.
+  const picks = (row) => row.kind === "routine" && row.choices?.length > 0;
+
   const run = async (row, action) => {
     setDialogError(null);
-    if (action === "take") perform(row, action);
+    if (action === "take" && !picks(row)) perform(row, action);
     else if (action === "edit") navigate(`/todo/${row.kind}/${row._id}/edit`);
     else if (action === "assign") {
       try {
@@ -88,8 +91,11 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
   if (open) {
     const { row, action } = open;
     if (["done", "complete"].includes(action)) {
+      // A routine's choices to pick among, or the task's own, to say which were done.
+      const ofTask = row.kind === "task" && row.choices?.length > 1;
       dialog = (
         <ReportDialog name={row.name} photo={row.resultPhoto || "none"} busy={busy} error={dialogError}
+          choices={picks(row) || ofTask ? row.choices : null} preselect={ofTask}
           onCancel={cancel} onSubmit={(payload) => perform(row, action, payload)} />
       );
     } else {
@@ -99,8 +105,9 @@ export const useTodoActions = ({ reload, onRemoved = () => {} }) => {
           text={t(`todoActionText_${textKey(row, action)}`, { name: row.name, defaultValue: "" }) || null}
           confirmLabel={t(`todoAction_${action}`)}
           commentRequired={COMMENT_REQUIRED.includes(action)}
-          noComment={action === "remove"}
+          noComment={action === "remove" || action === "take"}
           groups={action === "assign" ? groups : null}
+          choices={["take", "post"].includes(action) && picks(row) ? row.choices : null}
           busy={busy}
           error={dialogError}
           onCancel={cancel}

@@ -45,3 +45,14 @@ export const checkContact = async (doc, actor, before = null) => {
     throw new Meteor.Error('bad-contact', 'Whom to ask must be a member of the responsible group');
   }
 };
+
+/** A field (the name) of the documents with these ids, by id. */
+export const namesOf = async (collection, ids, field = 'name') => {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const docs = await collection.find({ _id: { $in: unique } }, { fields: { [field]: 1 } }).fetchAsync();
+  return new Map(docs.map((d) => [d._id, d[field]]));
+};
+
+/** A routine's choice by name: a space's ({sv, en}, from `spaces` by id), a free one's text. */
+export const choiceName = (choice, spaces) => (choice.spaceId ? spaces.get(choice.spaceId) || null : choice.label);

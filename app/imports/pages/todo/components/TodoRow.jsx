@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
-import { itemPath, metaLine, statusText, confirmedAfter, peopleText, requiresText } from "./format";
+import { itemPath, metaLine, statusText, confirmedAfter, peopleText, requiresText, nameText, choicesBusy } from "./format";
 
 /** A small pill after a name: a routine, a step, or that it is confirmed afterwards. */
 export const Badge = ({ tone = "outline", children }) => {
@@ -92,17 +92,36 @@ const PILL_TONES = {
   toConfirm: "border-amber-300 text-amber-800 bg-amber-50",
 };
 
+// A pill linking on, in the tone of what it says.
+const PILL = "flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full border no-underline whitespace-nowrap";
+
 export const UnderwayLink = ({ underway, className = "" }) => {
   const { t } = useTranslation();
   return (
     <Link to={itemPath({ kind: "task", _id: underway.taskId })}
-      className={`flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full border no-underline whitespace-nowrap ${PILL_TONES[underway.status] || PILL_TONES.open} ${className}`}>
+      className={`${PILL} ${PILL_TONES[underway.status] || PILL_TONES.open} ${className}`}>
       {t(`todoUnderwayPill_${underway.status}`)}&nbsp;→
     </Link>
   );
 };
 
 UnderwayLink.propTypes = { underway: PropTypes.shape({ taskId: PropTypes.string, status: PropTypes.string }).isRequired, className: PropTypes.string };
+
+/**
+ * A routine with choices, every one under way: how many, linking to the
+ * routine's page, where each says where its task is.
+ */
+const AllBusyLink = ({ row, count }) => {
+  const { t } = useTranslation();
+  return (
+    <Link to={itemPath(row)}
+      className={`${PILL} ${PILL_TONES.inProgress}`}>
+      {t("todoChoicesBusy", count)}&nbsp;→
+    </Link>
+  );
+};
+
+AllBusyLink.propTypes = { row: PropTypes.object.isRequired, count: PropTypes.object.isRequired };
 
 /**
  * One routine or task in a list: its name and badges, where, how long and
@@ -129,6 +148,9 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
     meta = [meta, t("todoConfirmationBadge")].filter(Boolean).join(" · ");
   }
   meta = peopleText(t, row) ?? meta;
+  // A routine with choices says how many are under way, while some are free.
+  const busyCount = choicesBusy(row);
+  if (busyCount?.busy && !row.blocked) meta = [meta, t("todoChoicesBusy", busyCount)].filter(Boolean).join(" · ");
   // One's own draft or proposal says so in place of the step.
   const own = row.mine && { draft: t("todoYourDraft"), proposed: t("todoProposedByYou") }[row.status];
   const step = ROW_STEPS[row.status];
@@ -142,7 +164,7 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
       {row.status === "done" && <CheckCircleIcon className="w-6 h-6 text-brand-green flex-shrink-0" aria-hidden="true" />}
       <Link to={itemPath(row)} className="flex-1 min-w-0 no-underline text-inherit">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold leading-snug">{row.name}</span>
+          <span className="font-semibold leading-snug">{nameText(row, lang)}</span>
           <Badges row={row} showStatus={false} showConfirmation={false} />
         </span>
         <span className="block text-xs text-gray-500 mt-0.5">
@@ -156,8 +178,9 @@ const TodoRow = ({ row, busy, onAction, highlight }) => {
           <span className="block text-xs text-gray-500 mt-0.5">{t("todoRequires", { what: requiresText(row, lang) })}</span>
         )}
       </Link>
-      {row.underway
-        ? <UnderwayLink underway={row.underway} />
+      {/* Nothing left to take: where its task is, or how many of its choices are under way. */}
+      {row.blocked
+        ? (row.underway ? <UnderwayLink underway={row.underway} /> : <AllBusyLink row={row} count={busyCount} />)
         : <RowButton row={row} busy={busy} onAction={onAction} />}
     </li>
   );

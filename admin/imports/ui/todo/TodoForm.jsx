@@ -21,7 +21,7 @@ import { FormCard } from '../activities/FormCard';
 import { native } from '../activities/SharedFields';
 import { dateTime } from '../dates';
 import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS } from '/imports/common/lib/todoRules';
-import { todoMissing } from '/imports/common/lib/todoValues';
+import { todoMissing, choiceType, choicesKind, newChoice, moveItem, choiceLabel } from '/imports/common/lib/todoValues';
 import {
   STATUS_LABELS, STATUS_COLORS, ESTIMATE_LABELS, LEVEL_LABELS, CONFIRMATION_LABELS, RESULT_PHOTO_LABELS, SHARING_LABELS,
   LOG_LABELS, ACTION_LABELS, ACTION_ORDER, NEEDS_COMMENT, NEEDS_GROUP, FIELD_LABELS, UNDERWAY_LABELS } from './labels';
@@ -29,6 +29,49 @@ import { listPath, todoPath, taskPath } from './paths';
 
 const NOUN = { routine: 'routine', task: 'task' };
 const missingText = (fields) => fields.map((f) => FIELD_LABELS[f] || f).join(', ');
+
+/**
+ * A routine's choices: all rooms or all free texts, never mixed, in the order they are offered;
+ * a task of it is for one or more of them, picked when it is taken, done or
+ * posted. A new one has no key: the server gives it one.
+ */
+const RoutineChoices = ({ choices, spaceOptions, onChange }) => {
+  const set = (i, change) => onChange('choices', choices.map((c, j) => (j === i ? { ...c, ...change } : c)));
+  const move = (i, by) => onChange('choices', moveItem(choices, i, by));
+  const add = (type) => onChange('choices', [...choices, newChoice(type)]);
+  // Rooms or free choices, as the first one is; either while there are none.
+  const kind = choicesKind(choices);
+  return (
+    <Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Applies to (optional): rooms, such as each toilet, or free choices, such as each sewing machine, not both. Whoever takes, does or posts it picks which.
+      </Typography>
+      <Stack spacing={1}>
+        {choices.map((c, i) => (
+          <Stack key={c.key || `new-${i}`} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            {choiceType(c) === 'space' ? (
+              <TextField size="small" select fullWidth slotProps={native} value={c.spaceId} aria-label={`Choice ${i + 1}`}
+                onChange={(e) => set(i, { spaceId: e.target.value })}>
+                <option value="">(Choose a room)</option>
+                {spaceOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </TextField>
+            ) : (
+              <TextField size="small" fullWidth value={c.label} aria-label={`Choice ${i + 1}`} placeholder="For example Brother 1"
+                onChange={(e) => set(i, { label: e.target.value })} />
+            )}
+            <IconButton aria-label={`Move choice ${i + 1} up`} size="small" disabled={i === 0} onClick={() => move(i, -1)}>↑</IconButton>
+            <IconButton aria-label={`Move choice ${i + 1} down`} size="small" disabled={i === choices.length - 1} onClick={() => move(i, 1)}>↓</IconButton>
+            <IconButton aria-label={`Remove choice ${i + 1}`} size="small" onClick={() => onChange('choices', choices.filter((_, j) => j !== i))}>✕</IconButton>
+          </Stack>
+        ))}
+      </Stack>
+      <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+        {kind !== 'text' && <Button size="small" onClick={() => add('space')}>Add room</Button>}
+        {kind !== 'space' && <Button size="small" onClick={() => add('text')}>Add free choice</Button>}
+      </Stack>
+    </Box>
+  );
+};
 
 /** A choice among fixed values, with "as the routine" on a task of one. */
 const Choice = ({ label, field, options, labels, values, onChange, inherited, helperText, empty }) => (
@@ -124,6 +167,7 @@ const Log = ({ lines, canComment, busy, onComment }) => {
               <strong>{LOG_LABELS[l.type] || l.type}</strong>
               {l.type === 'assigned' && l.to ? `: ${l.to}` : ''}
               {l.type === 'edited' && l.fields?.length ? ` (${l.fields.join(', ')})` : ''}
+              {l.choicesLeft?.length ? ` (not done: ${l.choicesLeft.map((n) => choiceLabel(n, 'sv')).join(', ')})` : ''}
               {l.type !== 'assigned' && STATUS_LABELS[l.to] && STATUS_LABELS[l.to] !== LOG_LABELS[l.type] ? ` → ${STATUS_LABELS[l.to]}` : ''}
               <Typography component="span" variant="body2" color="text.secondary">{` · ${l.memberName || 'Admin'} · ${dateTime(l.at)}`}</Typography>
             </Typography>
@@ -209,6 +253,7 @@ export const TodoForm = ({
             helperText={inherited?.contactMemberId && !values.contactMemberId
               ? 'Empty: the routine\'s. Needed to publish at the level Self-reliant.'
               : 'Needed to publish at the level Self-reliant. Board and admin may choose anyone.'} />
+          {routines && <RoutineChoices choices={values.choices || []} spaceOptions={spaceOptions} onChange={onChange} />}
         </Stack>
       </FormCard>
       <FormCard title="How" kind={kind}>
@@ -257,6 +302,7 @@ export const TodoForm = ({
 
   const people = !isNew && [
     detail?.createdByName && `Written by ${detail.createdByName}, ${dateTime(doc.createdAt)}`,
+    detail?.choiceNames?.length > 0 && `for ${detail.choiceNames.join(', ')}`,
     detail?.takenByName && `taken by ${detail.takenByName}`,
     detail?.helperNames?.length > 0 && `${doc.status === 'inProgress' ? 'helped by' : 'with'} ${detail.helperNames.join(', ')}`,
     detail?.doneByName && `done by ${detail.doneByName}${doc.doneAt ? `, ${dateTime(doc.doneAt)}` : ''}`,
@@ -278,10 +324,16 @@ export const TodoForm = ({
           Of the routine <Link href={todoPath('routine', routine._id)}>{routine.name}</Link>: what it leaves empty is the routine's.
         </Typography>
       )}
+      {routines && !detail?.underway && detail?.choices?.some((c) => c.busy) && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {`${detail.choices.filter((c) => c.busy).length} of ${detail.choices.length} choices under way: `}
+          {detail.choices.filter((c) => c.busy).map((c) => choiceLabel(c.label, 'sv')).join(', ')}.
+        </Typography>
+      )}
       {routines && detail?.underway && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {UNDERWAY_LABELS[detail.underway.status]}:
-          {' '}members take or do that task, not the routine, until it is done.
+          {' '}members take or do that task, not the routine{detail.choices ? ' (it is for every choice)' : ''}, until it is done.
         </Typography>
       )}
       {handlings.length > 0 && (

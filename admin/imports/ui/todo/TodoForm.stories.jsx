@@ -24,6 +24,21 @@ export default {
 
 export const Routine = {};
 export const RoutineTasks = { args: { initialTab: 'tasks' } };
+// Free choices: two of three under way.
+const withChoices = { ...routine, choices: [{ key: 'c1', label: 'Brother 2' }, { key: 'c2', label: 'Brother 1' }, { key: 'c3', label: 'Husqvarna' }] };
+export const RoutineWithChoices = {
+  args: {
+    doc: withChoices, values: todoValues(withChoices),
+    detail: {
+      ...routineDetail, underway: null,
+      choices: [
+        { key: 'c1', label: 'Brother 2', busy: { taskId: 't1', status: 'inProgress' } },
+        { key: 'c2', label: 'Brother 1', busy: { taskId: 't2', status: 'open' } },
+        { key: 'c3', label: 'Husqvarna', busy: null },
+      ],
+    },
+  },
+};
 export const RoutineLog = { args: { initialTab: 'log' } };
 export const NewRoutine = { args: { isNew: true, doc: undefined, detail: null, values: todoValues(null) } };
 export const TaskOfRoutineToConfirm = { args: { kind: 'task', doc: task, routine, detail: taskDetail, values: todoValues(task) } };

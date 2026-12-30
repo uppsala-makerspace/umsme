@@ -60,5 +60,5 @@ export const NEEDS_GROUP = ['assign'];
 // What each field is called, for what is missing.
 export const FIELD_LABELS = {
   name: 'name', instruction: 'instruction', estimate: 'estimate', level: 'level', groupId: 'responsible group',
-  checklist: 'steps', doneMeans: 'what done means', contactMemberId: 'whom to ask',
+  checklist: 'steps', doneMeans: 'what done means', contactMemberId: 'whom to ask', choices: 'applies to',
 };

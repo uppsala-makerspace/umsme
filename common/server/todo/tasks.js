@@ -6,7 +6,7 @@ import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
   taskActions, resolveTask, saveMissing, publishMissing, photoRequired, completedStatus, approvedStatus, doneTimeError, workersOf,
-  UNDERWAY_TASK_STATUSES, COMMENT_REQUIRED,
+  hasChoices, activeChoices, UNDERWAY_TASK_STATUSES, COMMENT_REQUIRED,
 } from '/imports/common/lib/todoRules';
 import { todoChanges, changedFields } from './fields';
 import { manages, meets, actorFor } from './access';
@@ -14,7 +14,7 @@ import { Members } from '/imports/common/collections/members';
 import { recordChange } from '/imports/common/server/auditLog';
 import { addLog } from './log';
 import { storeImage, deleteImage } from './images';
-import { getRoutine, actionsOnRoutine, routineState } from './routines';
+import { getRoutine, actionsOnRoutine, routineState, overlaps, busyOf, slotsOf } from './routines';
 import {
   refuse, missingError, conflictError, guardedUpdate, moveTo, checkContact,
 } from './shared';
@@ -137,21 +137,78 @@ export const createTask = async (fields, { mode }, actor) => {
   return taskId;
 };
 
+/** Refused: what one would take is held by a task under way (`busy`, {taskId}), the one to go to. */
+const busyError = (busy) => new Meteor.Error('busy', 'A task of the routine is under way for that', { taskId: busy.taskId });
+
 /**
- * After making a task of a routine that is now under way: if another was
- * made at the same moment (both found none under way), the first made stays
- * and the other is removed, refused as under way. Both callers see the same
- * tasks, so exactly one of them stays.
+ * After making a task of a routine that is now under way: if others were
+ * made at the same moment (all found what they hold free), they are settled
+ * in the order made: each stays unless one before it that stayed holds some
+ * choice it holds too (overlaps); one that does is removed, refused as busy.
+ * Every caller settles the same tasks the same way, so a task removed for
+ * another does not in turn remove a third.
  */
-const keepFirstUnderway = async (routineId, taskId) => {
-  const first = await Tasks.findOneAsync(
+export const keepFirstUnderway = async (routineId, taskId) => {
+  const going = await Tasks.find(
     { routineId, status: { $in: UNDERWAY_TASK_STATUSES } },
-    { sort: { createdAt: 1, _id: 1 }, fields: { _id: 1 } },
-  );
-  if (first && first._id !== taskId) {
-    await Tasks.removeAsync(taskId);
-    throw new Meteor.Error('underway', 'A task of the routine is under way', { taskId: first._id });
+    { sort: { createdAt: 1, _id: 1 }, fields: { _id: 1, choiceKeys: 1 } },
+  ).fetchAsync();
+  const stayed = [];
+  for (const task of going) {
+    const first = stayed.find((t) => overlaps(t, task));
+    if (task._id === taskId) {
+      if (!first) return;
+      await Tasks.removeAsync(taskId);
+      throw busyError({ taskId: first._id });
+    }
+    if (!first) stayed.push(task);
   }
+};
+
+/**
+ * After making a task for choices (`keys`): if the routine was edited
+ * meanwhile and offers one of them no more, the task is removed, refused as
+ * changed. The edit checks the same after it is saved (keepUsedChoices).
+ */
+export const keepOffered = async (routineId, taskId, keys) => {
+  if (!keys.some(Boolean)) return;
+  const offered = activeChoices(await Routines.findOneAsync(routineId, { fields: { choices: 1 } })).map((c) => c.key);
+  if (keys.every((k) => offered.includes(k))) return;
+  await Tasks.removeAsync(taskId);
+  throw conflictError('routine');
+};
+
+/**
+ * The slot keys of a routine that a new task of it is for: the choices
+ * `keys` names, in the routine's order, or without choices its one implicit
+ * slot (slotsOf); refused when it has choices and none is given, or one is
+ * not offered.
+ *
+ * @returns {(string|null)[]}
+ */
+const chosen = (routine, keys) => {
+  if (!hasChoices(routine)) return slotsOf(routine);
+  const wanted = [...new Set(keys || [])];
+  if (!wanted.length) throw new Meteor.Error('choices-required', 'Say which it is for');
+  const offered = activeChoices(routine).map((c) => c.key);
+  if (wanted.some((k) => !offered.includes(k))) throw new Meteor.Error('bad-value', 'No such choice');
+  return offered.filter((k) => wanted.includes(k));
+};
+
+/**
+ * What Klar (or Gjort) on a task with choices (resolved: `choices`, keysOfTask)
+ * says was done: the choices `keys` names among its own, at least one; those
+ * left out are free again, and their keys go in the log. Without `keys`, all
+ * of them.
+ *
+ * @returns {{$set: object, choicesLeft: string[]}}
+ */
+const narrowed = (task, keys) => {
+  const own = (task.choices || []).map((c) => c.key);
+  if (!own.length || !keys) return { $set: {}, choicesLeft: [] };
+  const kept = own.filter((k) => keys.includes(k));
+  if (!kept.length) throw new Meteor.Error('choices-required', 'Say which were done');
+  return { $set: { choiceKeys: kept }, choicesLeft: own.filter((k) => !keys.includes(k)) };
 };
 
 /**
@@ -159,25 +216,31 @@ const keepFirstUnderway = async (routineId, taskId) => {
  * (Gjort), or post it open for anyone (Lägg ut), which any active member may
  * who sees it is needed, with a comment on why. The task takes every field
  * from the routine; those who manage its group may edit it afterwards. None
- * of them while a task of it is under way (routineState): one acts on that
- * task.
+ * of them for what a task under way holds (routineState): one acts on that
+ * task. A routine with choices makes a task for those chosen (`choiceKeys`),
+ * none of them under way; another may be under way for the others.
  *
- * @param {{mode: 'take'|'done'|'post', at?: Date, comment?: string,
+ * @param {{mode: 'take'|'done'|'post', choiceKeys?: string[], at?: Date, comment?: string,
  *          image?: {imageBase64: string, mimeType: string}}} args
  * @returns {Promise<string>} the task's id
  */
-export const taskFromRoutine = async (routineId, { mode, ...payload }, actor) => {
+export const taskFromRoutine = async (routineId, { mode, choiceKeys, ...payload }, actor) => {
   const routine = await getRoutine(routineId);
   if (!['take', 'done', 'post'].includes(mode)) throw new Meteor.Error('bad-value', `Unknown mode "${mode}"`);
   // Under way, the task is what one takes or does: say so, for a page
   // shown before it was posted or taken, to show it as it now is.
-  const { underway } = await routineState(routine);
-  if (underway) throw new Meteor.Error('underway', 'A task of the routine is under way', { taskId: underway.taskId });
-  if (!(await actionsOnRoutine(routine, actor, { underway })).includes(mode)) refuse();
+  const state = await routineState(routine, { shown: false });
+  // Nothing left: say so before asking which.
+  if (state.blocked) throw busyError(state.slots[0].busy);
+  const keys = chosen(routine, choiceKeys);
+  const busy = busyOf(state, keys);
+  if (busy) throw busyError(busy);
+  if (!(await actionsOnRoutine(routine, actor, state)).includes(mode)) refuse();
   const now = new Date();
   const base = {
     routineId,
     ...(routine.groupId ? { groupId: routine.groupId } : {}),
+    ...(hasChoices(routine) ? { choiceKeys: keys } : {}),
     createdByMemberId: actor.memberId,
     createdAt: now,
     updatedAt: now,
@@ -185,18 +248,21 @@ export const taskFromRoutine = async (routineId, { mode, ...payload }, actor) =>
   };
   if (mode === 'post') {
     const taskId = await Tasks.insertAsync({ ...base, status: 'open' });
+    await keepOffered(routineId, taskId, keys);
     await keepFirstUnderway(routineId, taskId);
     await addLog({ taskId }, { type: 'published', memberId: actor.memberId, to: 'open', at: now, comment: payload.comment });
     return taskId;
   }
   if (mode === 'take') {
     const taskId = await Tasks.insertAsync({ ...base, status: 'inProgress', takenByMemberId: actor.memberId, takenAt: now });
+    await keepOffered(routineId, taskId, keys);
     await keepFirstUnderway(routineId, taskId);
     await addLog({ taskId }, { type: 'took', memberId: actor.memberId, to: 'inProgress', at: now });
     return taskId;
   }
   const done = await report(routine, payload, `routine-${routineId}-done-${Date.now()}`);
   const taskId = await Tasks.insertAsync({ ...base, status: 'done', doneByMemberId: actor.memberId, doneAt: done.at });
+  await keepOffered(routineId, taskId, keys);
   await addLog({ taskId }, {
     type: 'done', memberId: actor.memberId, to: 'done', at: now, comment: done.comment, ...done.image,
   });
@@ -264,7 +330,11 @@ export const setTaskImage = async (taskId, image, actor) => {
  *  - confirm, return (Komplettera): a task to be confirmed;
  *  - close: an open task or one in progress that is no longer needed.
  *
- * @param {{comment?: string, groupId?: string, at?: Date, image?: {imageBase64: string, mimeType: string}}} payload
+ * Gjort and Klar on a task with choices may name those done (`choiceKeys`),
+ * leaving the others free.
+ *
+ * @param {{comment?: string, groupId?: string, at?: Date, image?: {imageBase64: string, mimeType: string},
+ *          choiceKeys?: string[]}} payload
  */
 export const actOnTask = async (taskId, action, payload, actor) => {
   const task = await getTask(taskId);
@@ -333,20 +403,22 @@ export const actOnTask = async (taskId, action, payload, actor) => {
       return log('left', 'inProgress');
     }
     case 'done': {
+      const only = narrowed(resolved, payload?.choiceKeys);
       const done = await report(resolved, payload, `task-${taskId}-done-${Date.now()}`);
-      await move(task, 'done', { doneByMemberId: memberId, doneAt: done.at });
-      return log('done', 'done', { comment: done.comment, ...done.image });
+      await move(task, 'done', { ...only.$set, doneByMemberId: memberId, doneAt: done.at });
+      return log('done', 'done', { comment: done.comment, ...done.image, choicesLeft: only.choicesLeft });
     }
     case 'complete': {
+      const only = narrowed(resolved, payload?.choiceKeys);
       const done = await report(resolved, payload, `task-${taskId}-done-${Date.now()}`);
       const to = completedStatus(resolved);
       // Those who helped are kept, the one who took it among them when a
       // helper said it was done, so that it is everyone's who did it.
       const helpers = workersOf(task).filter((id) => id !== memberId);
       await move(task, to,
-        { doneByMemberId: memberId, doneAt: done.at, ...(helpers.length ? { helperMemberIds: helpers } : {}) },
+        { ...only.$set, doneByMemberId: memberId, doneAt: done.at, ...(helpers.length ? { helperMemberIds: helpers } : {}) },
         to === 'done' ? { takenByMemberId: '', takenAt: '' } : {});
-      return log('completed', to, { comment: done.comment, ...done.image });
+      return log('completed', to, { comment: done.comment, ...done.image, choicesLeft: only.choicesLeft });
     }
     case 'release': {
       // A task taken from a routine was never posted: released, it is closed,

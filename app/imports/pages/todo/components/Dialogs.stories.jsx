@@ -1,4 +1,5 @@
 import { ReportDialog, ActionDialog } from "./Dialogs";
+import { toiletChoices, toiletTask } from "./fixtures";
 
 export default {
   title: "Pages/Todo/Dialogs",
@@ -9,6 +10,13 @@ export default {
 export const Report = { args: { name: "Tömma spånsugen", photo: "none" } };
 export const ReportPhotoRequired = { args: { name: "Rengöra laserns lins och speglar", photo: "required" } };
 export const ReportError = { args: { name: "Tömma spånsugen", photo: "optional", error: "Någon hann före. Sidan är uppdaterad." } };
+// Gjort on a routine with choices: which were done, those under way greyed.
+export const ReportChoices = { args: { name: "Städa en toalett", choices: toiletChoices } };
+// Klar on a task of two choices: both ticked, one may untick what one did not.
+export const ReportTaskChoices = { args: { name: "Städa en toalett", choices: toiletTask.choices, preselect: true } };
+export const TakeChoices = {
+  render: (args) => <ActionDialog {...args} title="Ta" confirmLabel="Ta" noComment choices={toiletChoices} />,
+};
 export const Return = {
   render: (args) => (
     <ActionDialog {...args} title="Komplettera" confirmLabel="Komplettera" commentRequired

@@ -217,6 +217,11 @@ export const buildDemo = async ({ random, people, now }) => {
     ceramics: await space('ceramics_workshop', 'floor2', 'Keramikverkstaden', 'Ceramics workshop'),
     textiles: await space('textiles_workshop', 'floor2', 'Textilverkstaden', 'Textile workshop'),
   };
+  // The toilets, each a space of its own, for the routine that cleans one.
+  const toiletSpaces = [];
+  for (const n of [1, 2, 3, 4, 5]) {
+    toiletSpaces.push(await space(`toilet${n}`, n <= 3 ? 'floor1' : 'floor2', `Toalett ${n}`, `Toilet ${n}`));
+  }
 
   const pickMembers = (pool, count, exclude = []) =>
     random.shuffle(pool.filter((m) => !exclude.includes(m._id))).slice(0, count);
@@ -510,6 +515,21 @@ export const buildDemo = async ({ random, people, now }) => {
     checklist: ['Toalettpapper', 'Pappershanddukar'],
     createdByMemberId: premisesMembers[0], createdAt: days(-150),
   });
+  // With choices: a toilet at a time (spaces), and the sewing machines (free choices).
+  const toilets = await routine({
+    groupId: premisesGroup, name: 'Städa en toalett', estimate: '15m', level: 'anyone',
+    instruction: 'Städmaterial finns i städskåpet vid entrén. Välj vilken toalett du städar.',
+    checklist: ['Torka av handfat och kranar', 'Rengör toalettstolen', 'Fyll på papper och tvål', 'Moppa golvet'],
+    choices: toiletSpaces.map((spaceId, i) => ({ key: `wc${i + 1}`, spaceId })),
+    createdByMemberId: premisesMembers[0], createdAt: days(-100),
+  });
+  const sewing = await routine({
+    groupId: steeringGroups.textiles, spaceId: spaces.textiles, name: 'Översyn av symaskin', estimate: '30m', level: 'experienced',
+    instruction: 'Rengör från ludd, olja enligt manualen och provsy på en tygbit.',
+    doneMeans: 'Maskinen syr jämna stygn och är fri från ludd under stygnplåten.',
+    choices: [{ key: 'brother1', label: 'Brother 1' }, { key: 'brother2', label: 'Brother 2' }, { key: 'husqvarna', label: 'Husqvarna' }, { key: 'overlock', label: 'Overlocken' }],
+    createdByMemberId: personas.steering._id, createdAt: days(-80),
+  });
   await makeRoutine({
     groupId: premisesGroup, name: 'Tömma kaffesumpen', estimate: '5m', level: 'anyone', status: 'archived',
     instruction: 'Töm kaffesumpen i komposten.', checklist: ['Töm', 'Skölj'],
@@ -542,6 +562,29 @@ export const buildDemo = async ({ random, people, now }) => {
       doneCount += 1;
     }
   }
+  // The toilets and sewing machines, done one or two at a time.
+  for (let n = -30; n <= -1; n += 3) {
+    const doer = doers[random.int(0, doers.length - 1)]._id;
+    const doneAt = at(n, random.int(12, 21), random.int(0, 59));
+    const first = random.int(1, 5);
+    const keys = random.int(0, 2) === 0 ? [`wc${first}`, `wc${(first % 5) + 1}`] : [`wc${first}`];
+    await makeTask({ routine: toilets, status: 'done', createdByMemberId: doer, createdAt: doneAt, doneBy: doer, doneAt, choiceKeys: keys, log: [['done', doer, doneAt]] });
+    doneCount += 1;
+  }
+  await makeTask({
+    routine: sewing, status: 'done', createdByMemberId: personas.steering._id, createdAt: days(-12), doneBy: personas.steering._id, doneAt: days(-12),
+    choiceKeys: ['brother1', 'husqvarna'], log: [['done', personas.steering._id, days(-12), 'Husqvarnan behöver en ny nål snart.']],
+  });
+  // Under way: toilet 3 posted for anyone, toilet 4 taken by Maja.
+  await makeTask({
+    routine: toilets, status: 'open', createdByMemberId: premisesMembers[0], createdAt: days(-1), choiceKeys: ['wc3'],
+    log: [['published', premisesMembers[0], days(-1), 'Någon har spillt färg på golvet.']],
+  });
+  await makeTask({
+    routine: toilets, status: 'inProgress', createdByMemberId: maja, createdAt: days(0), takenBy: maja, choiceKeys: ['wc4'],
+    log: [['took', maja, days(0)]],
+  });
+
   // One of Maja's own, done this week.
   await makeTask({ routine: sweep, status: 'done', createdByMemberId: maja, createdAt: days(-2), doneBy: maja, doneAt: days(-2), log: [['done', maja, days(-2)]] });
 
@@ -648,7 +691,7 @@ export const buildDemo = async ({ random, people, now }) => {
     status: 'closed', createdByMemberId: premisesMembers[0], createdAt: days(-30),
     log: [['published', premisesMembers[0], days(-30)], ['closed', premisesMembers[0], days(-20), 'Vi har fått ett nytt kylskåp.']],
   });
-  log(`8 routines and ${doneCount + 12} tasks`);
+  log(`10 routines and ${doneCount + 15} tasks`);
 
   // --- Web shop and purchases ---------------------------------------------
   const storeItem = (fields) => makeStoreItem({ createdAt: days(-400), ...fields });

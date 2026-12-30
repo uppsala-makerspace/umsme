@@ -7,7 +7,7 @@ const values = (space) => ({
   spaceId: space.spaceId || '', floor: space.floor || 'floor1', nameSv: space.name?.sv || '', nameEn: space.name?.en || '',
   descriptionSv: '', descriptionEn: '', slackChannels: (space.slackChannels || []).join(', '), iconSize: space.iconSize ?? '',
 });
-const noLinks = { workshops: [], groups: [] };
+const noLinks = { workshops: [], groups: [], routines: [], tasks: [] };
 
 /** Keeps the values, as the page does. */
 const Editable = ({ values: initial, initialTab = 'details', ...props }) => {
@@ -33,6 +33,8 @@ export const Linked = {
     links: {
       workshops: [{ _id: 'w1', name: { sv: 'Keramikverkstaden' }, isPrimary: true }],
       groups: [{ _id: 'g1', name: { sv: 'Styrgrupp Keramik' }, isPrimary: false }],
+      routines: [{ _id: 'r1', name: 'Städa en toalett' }],
+      tasks: [],
     },
   },
 };

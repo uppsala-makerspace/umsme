@@ -50,6 +50,31 @@ export const TASK_STATUSES = ["draft", "proposed", "open", "inProgress", "toConf
 // in them can not be taken again until it is done or released.
 export const ACTIVE_TASK_STATUSES = ["inProgress", "toConfirm"];
 
+/**
+ * A routine's choices offered now: those removed stay on it (`removed`), for
+ * the tasks done of them to keep their names, but are offered no more.
+ */
+export const activeChoices = (routine) => (routine?.choices || []).filter((c) => !c.removed);
+
+/** Whether a routine has choices (rooms or free ones), one of which a task of it is for. */
+export const hasChoices = (routine) => activeChoices(routine).length > 0;
+
+/**
+ * The keys of the choices of its routine a task is for: its own
+ * (`choiceKeys`), or without them every choice the routine offers, as a task
+ * for none of them holds them all.
+ */
+export const keysOfTask = (task, routine) => (task?.choiceKeys?.length ? task.choiceKeys : activeChoices(routine).map((c) => c.key));
+
+/**
+ * The choices of its routine a task is for (keysOfTask), in the routine's
+ * order, removed ones too: {key, spaceId?, label?}. A task keeps only the keys.
+ */
+export const choicesOfTask = (task, routine) => {
+  const keys = keysOfTask(task, routine);
+  return (routine?.choices || []).filter((c) => keys.includes(c.key));
+};
+
 // A routine's task under way: posted for anyone, or worked on (ACTIVE_TASK_STATUSES).
 export const UNDERWAY_TASK_STATUSES = ["open", ...ACTIVE_TASK_STATUSES];
 
@@ -127,6 +152,9 @@ export const resolveTask = (task, routine) => {
     if (field === "imageFileId") resolved.imageMimeType = routine.imageMimeType;
   }
   if (!resolved.groupId) delete resolved.groupId;
+  // The choices it is for, as the routine names them.
+  const choices = choicesOfTask(task, routine);
+  if (choices.length) resolved.choices = choices;
   return resolved;
 };
 
@@ -270,12 +298,13 @@ export const taskActions = (task, { memberId, isAdminish, active, manages, meets
  *
  * @param {object} routine
  * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
- *          underway: boolean, full?: boolean}} who
- *   `underway` when a task of it is posted (open) or being worked on
- *   (ACTIVE_TASK_STATUSES): one then acts on that task, not on the routine.
+ *          blocked: boolean, full?: boolean}} who
+ *   `blocked` when nothing of it is left to take: every choice of it (or the
+ *   routine as a whole) held by a task under way (UNDERWAY_TASK_STATUSES).
+ *   One then acts on those tasks, not on the routine.
  * @returns {string[]}
  */
-export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, underway, full = false }) => {
+export const routineActions = (routine, { memberId, isAdminish, active, manages, meets, blocked, full = false }) => {
   const actions = [];
   const isCreator = !!memberId && routine?.createdByMemberId === memberId;
   const canDo = (active || isAdminish) && meets;
@@ -296,7 +325,7 @@ export const routineActions = (routine, { memberId, isAdminish, active, manages,
     case "published":
       // While a task of it is under way (posted, taken or waiting to be
       // confirmed) that task is what one takes or does, not the routine.
-      if (!underway) {
+      if (!blocked) {
         if (canDo) actions.push("take");
         if (canDo && doneAtOnce(routine)) actions.push("done");
         // Any active member may see that it is needed and post it, open for
@@ -328,7 +357,7 @@ const UNDER_THE_GROUP = ["proposed", "open", "inProgress", "published"];
  * @param {object} item
  * @param {"task"|"routine"} kind
  * @param {{memberId: string, isAdminish: boolean, active: boolean, manages: boolean, meets: boolean,
- *          managesAny: boolean, underway?: boolean}} who
+ *          managesAny: boolean, blocked?: boolean}} who
  * @param {string[]} actions  what they may do (taskActions, routineActions)
  * @returns {string[]}
  */
@@ -344,7 +373,7 @@ export const whyNot = (item, kind, who, actions) => {
     else if (who.managesAny) reasons.push("editOtherGroup");
   }
   // A routine with a task under way says where that task is instead.
-  const takeable = (kind === "task" && status === "open") || (kind === "routine" && status === "published" && !who.underway);
+  const takeable = (kind === "task" && status === "open") || (kind === "routine" && status === "published" && !who.blocked);
   if (takeable && !actions.includes("take")) {
     if (!who.active && !who.isAdminish) reasons.push("takeNotActive");
     else if (!who.meets) reasons.push("takeRequirements");

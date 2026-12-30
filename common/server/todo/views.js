@@ -7,10 +7,11 @@ import { loadGroupWorkshops, placeFor, groupsAtWorkshop } from '/imports/common/
 import { Spaces } from '/imports/common/collections/spaces';
 import { Members } from '/imports/common/collections/members';
 import { Certificates } from '/imports/common/collections/certificates';
-import { resolveTask, whyNot, workersOf, doersOf, LEVELS, VIEWS, UNDERWAY_TASK_STATUSES, SHARED_FIELDS } from '/imports/common/lib/todoRules';
+import { resolveTask, whyNot, workersOf, doersOf, LEVELS, VIEWS, UNDERWAY_TASK_STATUSES, SHARED_FIELDS, keysOfTask } from '/imports/common/lib/todoRules';
 import { manages, meets, managedGroupIds } from './access';
 import { actionsOnTask, getTask } from './tasks';
-import { actionsOnRoutine, getRoutine, routineState, underwayOf } from './routines';
+import { actionsOnRoutine, getRoutine, routineState, statesOf } from './routines';
+import { namesOf, choiceName } from './shared';
 import { logOf } from './log';
 import { escapeRegExp } from '/imports/common/lib/memberMatch';
 import { todoImageUrl } from './images';
@@ -30,13 +31,6 @@ const DAY_MS = 86400000;
 
 /** The start of what Klara shows first: the last DONE_DAYS days. */
 const doneSince = () => new Date(Date.now() - DONE_DAYS * DAY_MS);
-
-export const namesOf = async (collection, ids, field = 'name') => {
-  const unique = [...new Set(ids.filter(Boolean))];
-  if (!unique.length) return new Map();
-  const docs = await collection.find({ _id: { $in: unique } }, { fields: { [field]: 1 } }).fetchAsync();
-  return new Map(docs.map((d) => [d._id, d[field]]));
-};
 
 /** The routines of tasks, by id. */
 export const routinesOf = async (tasks) => {
@@ -70,7 +64,7 @@ export const lookupFor = async (items) => {
   const [groups, workshops, spaces, members, certificates] = await Promise.all([
     namesOf(Groups, items.flatMap((i) => [i.groupId, i.requiredGroupId])),
     namesOf(Workshops, items.map((i) => groupWorkshops.get(i.groupId))),
-    namesOf(Spaces, items.map((i) => i.spaceId)),
+    namesOf(Spaces, items.flatMap((i) => [i.spaceId, ...(i.choices || []).map((c) => c.spaceId)])),
     namesOf(Members, items.flatMap((i) => [i.takenByMemberId, ...(i.helperMemberIds || []), i.doneByMemberId, i.createdByMemberId, i.contactMemberId])),
     namesOf(Certificates, items.map((i) => i.requiredCertificateId)),
   ]);
@@ -110,8 +104,30 @@ const personalOf = (item, lookup, memberId) => ({
   others: peopleOf(item).filter((id) => id !== memberId).map((id) => lookup.members.get(id)).filter(Boolean),
 });
 
-/** An item as a row of the list: what it is, where, and what one may do with it. */
-const rowOf = (item, kind, lookup, actions, underway = null) => ({
+/**
+ * A task's choices as it shows them (resolved: `choices` from its routine):
+ * a space by its name, a free one by its text.
+ */
+export const taskChoicesOf = (task, lookup) => (task.choices || []).map((c) => ({
+  key: c.key, spaceId: c.spaceId || null, label: choiceName(c, lookup.spaces),
+})).filter((c) => c.label);
+
+/**
+ * Names of a routine's choices by key, removed ones too: a free one's text,
+ * a space's name ({sv, en}). Gives a function of the keys.
+ */
+export const choiceNamer = async (routine) => {
+  const choices = routine?.choices || [];
+  const spaces = await namesOf(Spaces, choices.map((c) => c.spaceId));
+  const byKey = new Map(choices.map((c) => [c.key, choiceName(c, spaces)]));
+  return (keys) => (keys || []).map((k) => byKey.get(k)).filter(Boolean);
+};
+
+/**
+ * An item as a row of the list: what it is, where, and what one may do with
+ * it. A routine's `state` is where it stands (statesOf).
+ */
+const rowOf = (item, kind, lookup, actions, state = null) => ({
   _id: item._id,
   kind,
   status: item.status,
@@ -141,7 +157,12 @@ const rowOf = (item, kind, lookup, actions, underway = null) => ({
   selfAssign: !!item.selfAssign,
   statusChangedAt: item.statusChangedAt || null,
   // A routine's task under way ({taskId, status}): where one acts instead.
-  underway,
+  underway: state?.underway || null,
+  // A routine with nothing left to take: its task, or every choice, under way.
+  blocked: !!state?.blocked,
+  // A routine's choices, each with what is under way for it and when it was
+  // last done; the choices a task is for.
+  choices: kind === 'routine' ? state?.choices || null : taskChoicesOf(item, lookup),
   actions,
 });
 
@@ -210,35 +231,40 @@ const selectorsOf = async (view, actor, { since } = {}) => {
 /**
  * Items of a view, resolved and filtered, without their rows: for the list
  * and for counting. Tasks of routines are filtered on their resolved fields;
- * a routine carries its task under way (underwayOf), which Alla shows
+ * a routine carries where it stands (statesOf), and Alla shows the task
  * instead of the routine.
  */
 const itemsOf = async (view, actor, filters = {}) => {
   const selectors = await selectorsOf(view, actor, filters);
   const tasks = selectors.tasks ? await Tasks.find(selectors.tasks).fetchAsync() : [];
-  const routines = selectors.routines ? await Routines.find(selectors.routines).fetchAsync() : [];
-  const underway = await underwayOf(routines);
-  const routineOf = await routinesOf(tasks);
+  const routines = (selectors.routines ? await Routines.find(selectors.routines).fetchAsync() : [])
+    .filter((r) => matches(r, filters, 'routine'));
+  const [states, routineOf] = await Promise.all([statesOf(routines), routinesOf(tasks)]);
   const resolvedTasks = tasks.map((t) => resolveTask(t, routineOf.get(t.routineId)));
   return [
     ...resolvedTasks.filter((t) => matches(t, filters, 'task')).map((item) => ({ item, kind: 'task' })),
+    // Alla shows the task under way instead of a routine with nothing left to take.
     ...routines
-      .filter((r) => matches(r, filters, 'routine') && !(view === 'all' && underway.has(r._id)))
-      .map((item) => ({ item, kind: 'routine', underway: underway.get(item._id) || null })),
+      .filter((r) => !(view === 'all' && states.get(r._id).blocked))
+      .map((item) => ({ item, kind: 'routine', state: states.get(item._id) })),
   ];
 };
 
 /**
  * How many a view holds, counted in the database rather than read: as
  * itemsOf without filters, Alla leaving out the routines with a task under
- * way (underwayOf: published ones, whose tasks are counted instead).
+ * way (statesOf: published ones with nothing left to take, whose tasks are counted instead).
  */
 const countOf = async (view, actor, filters = {}) => {
   const { tasks, routines } = await selectorsOf(view, actor, filters);
   let routineSelector = routines;
   if (routines && view === 'all') {
     const underway = await Tasks.rawCollection().distinct('routineId', { status: { $in: UNDERWAY_TASK_STATUSES }, routineId: { $exists: true } });
-    routineSelector = { ...routines, $nor: [{ status: 'published', _id: { $in: underway } }] };
+    // Those with nothing left to take, from their lock alone: a routine with
+    // choices only when every one of them is under way.
+    const states = await statesOf(await Routines.find({ _id: { $in: underway }, status: 'published' }, { fields: { status: 1, choices: 1 } }).fetchAsync(), { shown: false });
+    const blocked = underway.filter((id) => states.get(id)?.blocked);
+    routineSelector = { ...routines, $nor: [{ status: 'published', _id: { $in: blocked } }] };
   }
   const [taskCount, routineCount] = await Promise.all([
     tasks ? Tasks.find(tasks).countAsync() : 0,
@@ -299,10 +325,10 @@ export const listView = async (view, actor, filters = {}) => {
   }
   const lookup = await lookupFor(entries.map((e) => e.item));
   const rows = [];
-  for (const { item, kind, underway } of entries) {
+  for (const { item, kind, state } of entries) {
     const row = kind === 'task'
       ? rowOf(item, kind, lookup, await actionsOnTask(item, actor))
-      : rowOf(item, kind, lookup, await actionsOnRoutine(item, actor, { underway }), underway);
+      : rowOf(item, kind, lookup, await actionsOnRoutine(item, actor, state), state);
     rows.push({ ...row, ...personalOf(item, lookup, actor.memberId) });
   }
   return { rows, more };
@@ -355,18 +381,34 @@ export const badgeCount = async (actor) => {
   return mine + toConfirm + proposed;
 };
 
-/** Where an item's space is on the map, to link to it there: its map id and floor. */
-const spaceMapOf = async (spaceId) => {
-  if (!spaceId) return null;
-  const space = await Spaces.findOneAsync(spaceId, { fields: { spaceId: 1, floor: 1 } });
-  return space?.spaceId ? { spaceId: space.spaceId, floor: space.floor || null } : null;
+/**
+ * Where an item's space and its choices' spaces are on the map, to link to
+ * them there: by space id, its map id and floor.
+ */
+const spaceMapsOf = async (item, choices) => {
+  const ids = [item.spaceId, ...(choices || []).map((c) => c.spaceId)].filter(Boolean);
+  if (!ids.length) return new Map();
+  const spaces = await Spaces.find({ _id: { $in: ids } }, { fields: { spaceId: 1, floor: 1 } }).fetchAsync();
+  return new Map(spaces.filter((sp) => sp.spaceId).map((sp) => [sp._id, { spaceId: sp.spaceId, floor: sp.floor || null }]));
 };
 
-/** The log of an item, with names and photo URLs. */
-export const logView = async (subject) => {
+/** An item's space on the map and its choices with theirs (spaceMapsOf). */
+const withMaps = async (item, choices) => {
+  const maps = await spaceMapsOf(item, choices);
+  return {
+    spaceMap: maps.get(item.spaceId) || null,
+    choices: choices && choices.map((c) => ({ ...c, spaceMap: maps.get(c.spaceId) || null })),
+  };
+};
+
+/** The log of an item, with names and photo URLs; `routine` a task's, to name the choices it left. */
+export const logView = async (subject, routine = null) => {
   const lines = await logOf(subject);
-  const names = await namesOf(Members, lines.map((l) => l.memberId));
-  const groups = await namesOf(Groups, lines.filter((l) => l.type === 'assigned').map((l) => l.to));
+  const [names, groups, choiceNames] = await Promise.all([
+    namesOf(Members, lines.map((l) => l.memberId)),
+    namesOf(Groups, lines.filter((l) => l.type === 'assigned').map((l) => l.to)),
+    lines.some((l) => l.choicesLeft?.length) ? choiceNamer(routine) : () => [],
+  ]);
   return lines.map((l) => ({
     _id: l._id,
     type: l.type,
@@ -378,6 +420,7 @@ export const logView = async (subject) => {
     from: l.from || null,
     to: l.type === 'assigned' ? groups.get(l.to) || null : l.to || null,
     fields: l.fields || [],
+    choicesLeft: choiceNames(l.choicesLeft),
   }));
 };
 
@@ -397,7 +440,7 @@ const detailOf = (item, lookup) => ({
 });
 
 /** Why the actor can not do what they may look for on the item's page (whyNot). */
-const reasonsFor = async (item, kind, actor, actions, { managesIt, underway = false }) => {
+const reasonsFor = async (item, kind, actor, actions, { managesIt, blocked = false }) => {
   const managed = await managedGroupIds(actor);
   return whyNot(item, kind, {
     memberId: actor.memberId,
@@ -406,7 +449,7 @@ const reasonsFor = async (item, kind, actor, actions, { managesIt, underway = fa
     manages: managesIt,
     meets: meets(actor, item),
     managesAny: managed === null || managed.length > 0,
-    underway,
+    blocked,
   }, actions);
 };
 
@@ -433,6 +476,7 @@ export const taskView = async (taskId, actor) => {
     ...rowOf(resolved, 'task', lookup, actions),
     ...personalOf(resolved, lookup, actor.memberId),
     ...detailOf(resolved, lookup),
+    ...(await withMaps(resolved, taskChoicesOf(resolved, lookup))),
     own: task,
     routineName: routine?.name || null,
     // The routine's own values and group, which the task shows where it has
@@ -440,11 +484,10 @@ export const taskView = async (taskId, actor) => {
     routineFields: routine
       ? Object.fromEntries([...SHARED_FIELDS, 'groupId'].filter((f) => routine[f] !== undefined).map((f) => [f, routine[f]]))
       : null,
-    spaceMap: await spaceMapOf(resolved.spaceId),
     imageUrl: imageFromRoutine ? todoImageUrl('routine', routine) : todoImageUrl('task', task),
     manages: managesIt,
     whyNot: await reasonsFor(resolved, 'task', actor, actions, { managesIt }),
-    log: await logView({ taskId }),
+    log: await logView({ taskId }, routine),
   };
 };
 
@@ -464,11 +507,12 @@ export const ROUTINE_TASKS_PAGE = 10;
 export const routineTasks = async (routineId, actor, skip = 0, limit = ROUTINE_TASKS_PAGE) => {
   const routine = await getRoutine(routineId);
   refuseDraft(routine, actor);
-  return tasksOfRoutine(routineId, skip, limit);
+  return tasksOfRoutine(routine, skip, limit);
 };
 
-export const tasksOfRoutine = async (routineId, skip, limit) => {
-  const fields = { status: 1, createdByMemberId: 1, takenByMemberId: 1, doneByMemberId: 1, createdAt: 1, takenAt: 1, doneAt: 1, statusChangedAt: 1 };
+export const tasksOfRoutine = async (routine, skip, limit) => {
+  const routineId = routine._id;
+  const fields = { status: 1, createdByMemberId: 1, takenByMemberId: 1, doneByMemberId: 1, createdAt: 1, takenAt: 1, doneAt: 1, statusChangedAt: 1, choiceKeys: 1 };
   const going = await Tasks.find({ routineId, status: { $in: UNDERWAY_TASK_STATUSES } }, { sort: { createdAt: -1, _id: -1 }, fields }).fetchAsync();
   // One more than the page, to know whether there are more. The page runs
   // through those under way, then on into the past ones.
@@ -492,10 +536,11 @@ export const tasksOfRoutine = async (routineId, skip, limit) => {
   const more = page.length > limit;
   page.length = Math.min(page.length, limit);
   const people = await namesOf(Members, page.flatMap((t) => [t.createdByMemberId, t.takenByMemberId, t.doneByMemberId]));
+  const choiceNames = await choiceNamer(routine);
   const rows = page.map((t) => {
     const by = { open: t.createdByMemberId, inProgress: t.takenByMemberId, toConfirm: t.doneByMemberId, done: t.doneByMemberId }[t.status];
     const at = { open: t.createdAt, inProgress: t.takenAt, toConfirm: t.doneAt }[t.status] || t.endedAt || t.statusChangedAt;
-    return { taskId: t._id, status: t.status, byName: people.get(by) || null, at: at || null };
+    return { taskId: t._id, status: t.status, byName: people.get(by) || null, at: at || null, choiceNames: choiceNames(keysOfTask(t, routine)) };
   });
   return { rows, more };
 };
@@ -509,15 +554,15 @@ export const routineView = async (routineId, actor) => {
   const actions = await actionsOnRoutine(routine, actor, state);
   const managesIt = await manages(actor, routine.groupId);
   return {
-    ...rowOf(routine, 'routine', lookup, actions, state.underway),
+    ...rowOf(routine, 'routine', lookup, actions, state),
     ...personalOf(routine, lookup, actor.memberId),
     ...detailOf(routine, lookup),
+    ...(await withMaps(routine, state.choices)),
     own: routine,
-    spaceMap: await spaceMapOf(routine.spaceId),
-    tasks: await tasksOfRoutine(routineId, 0, ROUTINE_TASKS_FIRST),
+    tasks: await tasksOfRoutine(routine, 0, ROUTINE_TASKS_FIRST),
     imageUrl: todoImageUrl('routine', routine),
     manages: managesIt,
-    whyNot: await reasonsFor(routine, 'routine', actor, actions, { managesIt, underway: !!state.underway }),
+    whyNot: await reasonsFor(routine, 'routine', actor, actions, { managesIt, blocked: state.blocked }),
     log: await logView({ routineId }),
   };
 };

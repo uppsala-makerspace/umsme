@@ -5,15 +5,16 @@ import { Tasks } from '/imports/common/collections/tasks';
 import { TaskLog } from '/imports/common/collections/taskLog';
 import { Groups } from '/imports/common/collections/groups';
 import {
-  routineActions, saveMissing, publishMissing, ACTIVE_TASK_STATUSES, UNDERWAY_TASK_STATUSES, COMMENT_REQUIRED,
+  routineActions, saveMissing, publishMissing, hasChoices, activeChoices, ACTIVE_TASK_STATUSES, UNDERWAY_TASK_STATUSES, COMMENT_REQUIRED,
 } from '/imports/common/lib/todoRules';
-import { todoChanges, changedFields } from './fields';
+import { Spaces } from '/imports/common/collections/spaces';
+import { todoChanges, changedFields, setChoices, keepUsedChoices } from './fields';
 import { manages, meets } from './access';
 import { recordChange } from '/imports/common/server/auditLog';
 import { addLog } from './log';
 import { storeImage, deleteImage } from './images';
 import {
-  refuse, missingError, conflictError, guardedUpdate, moveTo, checkContact,
+  refuse, missingError, conflictError, guardedUpdate, moveTo, checkContact, namesOf, choiceName,
 } from './shared';
 
 /**
@@ -31,48 +32,108 @@ export const getRoutine = async (routineId) => {
 };
 
 /**
- * Where routines stand, from one read of their tasks: for each, the task of
- * it posted (open) or being worked on (taken, or waiting to be confirmed),
- * the one worked on first, else the oldest, with its step; one then takes or
- * does that task, not the routine, however it has been edited since. A
- * routine not published has none.
- *
- * @returns {Promise<Map<string, {taskId: string, status: string}>>} by routine id
+ * Whether a task under way holds a choice (by key) of its routine: one for
+ * none of them (no `choiceKeys`) holds them all, as one does a routine's
+ * one implicit choice (key null), which every task of it holds.
  */
-export const underwayOf = async (routines) => {
-  const ids = routines.filter((r) => r.status === 'published').map((r) => r._id);
-  const underway = new Map();
-  if (!ids.length) return underway;
-  const fields = { routineId: 1, status: 1 };
-  const tasks = await Tasks.find(
-    { routineId: { $in: ids }, status: { $in: UNDERWAY_TASK_STATUSES } },
-    { sort: { createdAt: 1, _id: 1 }, fields },
-  ).fetchAsync();
-  for (const task of tasks) {
-    const before = underway.get(task.routineId);
-    if (!before || (!ACTIVE_TASK_STATUSES.includes(before.status) && ACTIVE_TASK_STATUSES.includes(task.status))) {
-      underway.set(task.routineId, { taskId: task._id, status: task.status });
-    }
-  }
-  return underway;
+export const holds = (task, key) => key === null || !task.choiceKeys?.length || task.choiceKeys.includes(key);
+
+/** Whether two tasks under way of a routine hold some choice both (holds). */
+export const overlaps = (a, b) => (a.choiceKeys?.length ? a.choiceKeys : [null]).some((k) => holds(b, k));
+
+/** The keys a task of a routine may hold: its choices', or its one implicit choice (null). */
+export const slotsOf = (routine) => (hasChoices(routine) ? activeChoices(routine).map((c) => c.key) : [null]);
+
+/**
+ * Where routines stand, from one read of their tasks under way (posted,
+ * taken, or waiting to be confirmed). Every routine has choices to take: its
+ * own, or without them one implicit choice, the routine as a whole. Each is
+ * under way when a task holds it (holds), the one worked on first, else the
+ * oldest:
+ *  - `slots`: each key (null for the implicit one) with its task under way,
+ *    {taskId, status} or null;
+ *  - `blocked` when every one is under way: one then acts on those tasks,
+ *    not on the routine, however it has been edited since;
+ *  - `underway`: the task, when blocked by one task alone, to go to;
+ *  - `choices`, its own choices to be shown (`shown`, the default): each as
+ *    its slot, with its space, its name and when it was last done; null
+ *    without choices.
+ * A routine not published has nothing under way. Without `shown` it is the
+ * lock alone, for counting and for writes.
+ *
+ * @returns {Promise<Map<string, {slots: object[], blocked: boolean, underway: object|null, choices: object[]|null}>>} by routine id
+ */
+export const statesOf = async (routines, { shown = true } = {}) => {
+  const published = routines.filter((r) => r.status === 'published');
+  const withChoices = shown ? routines.filter(hasChoices) : [];
+  const [tasks, lastDone, spaces] = await Promise.all([
+    published.length
+      ? Tasks.find(
+        { routineId: { $in: published.map((r) => r._id) }, status: { $in: UNDERWAY_TASK_STATUSES } },
+        { sort: { createdAt: 1, _id: 1 }, fields: { routineId: 1, status: 1, choiceKeys: 1 } },
+      ).fetchAsync()
+      : [],
+    lastDoneOf(withChoices.filter((r) => r.status === 'published').map((r) => r._id)),
+    namesOf(Spaces, withChoices.flatMap((r) => activeChoices(r).map((c) => c.spaceId))),
+  ]);
+  // The task under way holding a key: the one worked on first, else the oldest.
+  const busyFor = (going, key) => {
+    const holding = going.filter((t) => holds(t, key));
+    const first = holding.find((t) => ACTIVE_TASK_STATUSES.includes(t.status)) || holding[0];
+    return first ? { taskId: first._id, status: first.status } : null;
+  };
+  const tasksOf = Map.groupBy(tasks, (t) => t.routineId);
+  return new Map(routines.map((routine) => {
+    const going = tasksOf.get(routine._id) || [];
+    const slots = slotsOf(routine).map((key) => ({ key, busy: busyFor(going, key) }));
+    const blocked = slots.every((slot) => slot.busy);
+    const one = blocked && slots.every((slot) => slot.busy.taskId === slots[0].busy.taskId);
+    const choices = shown && hasChoices(routine)
+      ? activeChoices(routine).map((c, i) => ({
+        ...slots[i],
+        spaceId: c.spaceId || null,
+        label: choiceName(c, spaces),
+        lastDoneAt: lastDone(routine._id, c.key),
+      }))
+      : null;
+    return [routine._id, { slots, blocked, underway: one ? slots[0].busy : null, choices }];
+  }));
 };
 
-/** Where one routine stands (underwayOf). */
-export const routineState = async (routine) => ({ underway: (await underwayOf([routine])).get(routine._id) || null });
+/**
+ * When each choice of these routines was last done: by a task for it, or by
+ * one for none of them (holds). Gives a function of routine id and key.
+ */
+const lastDoneOf = async (routineIds) => {
+  if (!routineIds.length) return () => null;
+  const rows = await Tasks.rawCollection().aggregate([
+    { $match: { routineId: { $in: routineIds }, status: 'done' } },
+    { $unwind: { path: '$choiceKeys', preserveNullAndEmptyArrays: true } },
+    { $group: { _id: { r: '$routineId', k: { $ifNull: ['$choiceKeys', null] } }, at: { $max: '$doneAt' } } },
+  ]).toArray();
+  const at = new Map(rows.map((r) => [`${r._id.r}/${r._id.k ?? ''}`, r.at]));
+  return (routineId, key) => {
+    const times = [at.get(`${routineId}/${key}`), at.get(`${routineId}/`)].filter(Boolean);
+    return times.length ? new Date(Math.max(...times)) : null;
+  };
+};
 
-/** The routine's task under way, if any (routineState). */
-export const routineUnderway = async (routineId) => (await routineState(await getRoutine(routineId))).underway;
+/** The task under way holding any of these slot keys of a routine (`state` from statesOf), or null when all are free. */
+export const busyOf = (state, keys) => state.slots.find((slot) => keys.includes(slot.key) && slot.busy)?.busy || null;
+
+/** Where one routine stands (statesOf, with `opts`). */
+export const routineState = async (routine, opts) => (await statesOf([routine], opts)).get(routine._id);
 
 /** What the actor may do with a routine now; `state` when already read (routineState). */
 export const actionsOnRoutine = async (routine, actor, state) => {
-  const { underway } = state || await routineState(routine);
+  const { blocked } = state || await routineState(routine, { shown: false });
   return routineActions(routine, {
     memberId: actor.memberId,
     isAdminish: actor.isAdminish,
     active: actor.active,
     manages: await manages(actor, routine.groupId),
     meets: meets(actor, routine),
-    underway: !!underway,
+    blocked,
     full: actor.full,
   });
 };
@@ -99,7 +160,9 @@ export const createRoutine = async (fields, { mode }, actor) => {
   if (!actor.active) refuse('Only active members may write routines');
   // Who wrote it is a member; the bare admin login has none.
   if (!actor.memberId) refuse('An account without a member can not write routines');
-  const { $set } = await todoChanges(fields, { inherit: false });
+  const changes = await todoChanges(fields, { inherit: false });
+  await setChoices(changes, fields.choices);
+  const { $set } = changes;
   const missing = saveMissing($set);
   if (missing.length) throw missingError(missing, 'A routine needs');
   if (mode === 'publish') {
@@ -136,7 +199,9 @@ export const updateRoutine = async (routineId, fields, actor, expectedUpdatedAt)
   if (expectedUpdatedAt !== undefined && (before.updatedAt?.getTime() ?? null) !== (expectedUpdatedAt?.getTime() ?? null)) {
     throw changedError();
   }
-  const { $set, $unset } = await todoChanges(fields, { inherit: false });
+  const changes = await todoChanges(fields, { inherit: false });
+  await setChoices(changes, fields.choices, before);
+  const { $set, $unset } = changes;
   const after = { ...before, ...$set };
   for (const f of Object.keys($unset)) delete after[f];
   const missing = saveMissing(after);
@@ -150,6 +215,7 @@ export const updateRoutine = async (routineId, fields, actor, expectedUpdatedAt)
   await checkContact(after, actor, before);
   // Refused if it was changed meanwhile, rather than saved over.
   await guardedUpdate(Routines, 'routine', before, Object.keys($unset).length ? { $set, $unset } : { $set }, { status: before.status });
+  await keepUsedChoices(before, after);
   if ((before.groupId || null) !== (after.groupId || null)) {
     await Tasks.updateAsync({ routineId }, after.groupId ? { $set: { groupId: after.groupId } } : { $unset: { groupId: '' } }, { multi: true });
   }

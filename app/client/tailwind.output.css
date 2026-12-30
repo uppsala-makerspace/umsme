@@ -3011,6 +3011,10 @@ body {
   color: rgb(240 239 239 / var(--tw-text-opacity, 1));
 }
 
+.disabled\:opacity-30:disabled {
+  opacity: 0.3;
+}
+
 .disabled\:opacity-40:disabled {
   opacity: 0.4;
 }

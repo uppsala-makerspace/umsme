@@ -27,11 +27,33 @@ export const lens = row({
 // Routines with a task under way: the row says where it is instead of a button.
 export const paperPosted = row({
   _id: "r5", kind: "routine", status: "published", name: "Fylla på papper på toaletterna", estimate: "5m", level: "anyone", ...premises,
-  actions: [], underway: { taskId: "t13", status: "open" },
+  actions: [], underway: { taskId: "t13", status: "open" }, blocked: true,
 });
 export const sandpaperTaken = row({
   _id: "r3", kind: "routine", status: "published", name: "Inventera slippapper", estimate: "30m", level: "experienced", confirmation: "after", ...wood,
-  actions: [], underway: { taskId: "t4", status: "inProgress" },
+  actions: [], underway: { taskId: "t4", status: "inProgress" }, blocked: true,
+});
+// A routine with choices: five toilets, two under way, and the sewing machines.
+export const toiletChoices = [
+  { key: "c1", spaceId: "s11", label: { sv: "Toalett 1" }, busy: null, lastDoneAt: daysAgo(6), spaceMap: { spaceId: "wc1", floor: "floor1" } },
+  { key: "c2", spaceId: "s12", label: { sv: "Toalett 2" }, busy: { taskId: "t15", status: "inProgress" }, lastDoneAt: daysAgo(2) },
+  { key: "c3", spaceId: "s13", label: { sv: "Toalett 3" }, busy: { taskId: "t16", status: "open" }, lastDoneAt: daysAgo(9) },
+  { key: "c4", spaceId: "s14", label: { sv: "Toalett 4" }, busy: null, lastDoneAt: null },
+  { key: "c5", spaceId: "s15", label: { sv: "Toalett 5" }, busy: null, lastDoneAt: daysAgo(1) },
+];
+export const toilets = row({
+  _id: "r6", kind: "routine", status: "published", name: "Städa en toalett", estimate: "15m", level: "anyone", ...premises,
+  actions: ["take", "done", "post"], choices: toiletChoices,
+});
+export const toiletsAllBusy = { ...toilets, _id: "r7", actions: [], blocked: true, choices: toiletChoices.map((c, i) => ({ ...c, busy: c.busy || { taskId: `t2${i}`, status: "inProgress" } })) };
+export const toiletTask = row({
+  _id: "t15", kind: "task", status: "inProgress", routineId: "r6", name: "Städa en toalett", estimate: "15m", level: "anyone", ...premises,
+  takenByName: "Maja Medlem", mine: true, others: [], actions: ["complete", "release", "comment"],
+  choices: [{ key: "c2", spaceId: "s12", label: { sv: "Toalett 2" }, spaceMap: { spaceId: "wc2", floor: "floor1" } }, { key: "c4", spaceId: "s14", label: { sv: "Toalett 4" } }],
+});
+export const sewingDone = row({
+  _id: "t17", kind: "task", status: "done", routineId: "r8", name: "Översyn av symaskin", estimate: "30m", level: "experienced", ...wood,
+  doneByName: "Bo Bas", doneAt: daysAgo(0, 10), choices: [{ key: "k1", label: "Brother 1" }, { key: "k2", label: "Husqvarna" }],
 });
 export const shelf = row({ _id: "t3", kind: "task", status: "inProgress", name: "Bygga ny hylla", estimate: "days", level: "own", takenByName: "Erik Ek", ...wood });
 // Shared: Erik took it, Bo helps; one may help too.

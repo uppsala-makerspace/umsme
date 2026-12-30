@@ -1,10 +1,14 @@
 import { Routines } from '/imports/common/collections/routines';
 import { Tasks } from '/imports/common/collections/tasks';
-import { resolveTask } from '/imports/common/lib/todoRules';
+import { resolveTask, activeChoices } from '/imports/common/lib/todoRules';
 import { actionsOnTask, getTask, resolvedTask } from './tasks';
 import { actionsOnRoutine, getRoutine, routineState } from './routines';
-import { lookupFor, routinesOf, logView, tasksOfRoutine, workshopOf } from './views';
+import { choiceLabel } from '/imports/common/lib/todoValues';
+import { lookupFor, routinesOf, logView, tasksOfRoutine, workshopOf, taskChoicesOf } from './views';
 import { todoImageUrl } from './images';
+
+/** The names of a task's choices (resolved), in Swedish as admin is. */
+const choiceNamesOf = (item, lookup) => taskChoicesOf(item, lookup).map((c) => choiceLabel(c.label, 'sv'));
 
 /**
  * Att göra in the admin app, for board and admin (plan/todo.md): every
@@ -39,6 +43,8 @@ export const adminList = async (kind) => {
     workshopName: lookup.workshops.get(workshopOf(item, lookup))?.sv || null,
     routineId: item.routineId || null,
     routineName: routines.get(item.routineId)?.name || null,
+    // A task: the choices of its routine it is for; a routine: those it offers.
+    choiceNames: choiceNamesOf(kind === 'routine' ? { choices: activeChoices(item) } : item, lookup).join(', ') || null,
     createdByName: lookup.members.get(item.createdByMemberId) || null,
     takenByName: lookup.members.get(item.takenByMemberId) || null,
     doneByName: lookup.members.get(item.doneByMemberId) || null,
@@ -62,10 +68,11 @@ export const adminDetail = async (kind, id, actor) => {
     return {
       actions: await actionsOnRoutine(routine, actor, state),
       underway: state.underway,
+      choices: state.choices,
       createdByName: lookup.members.get(routine.createdByMemberId) || null,
       contactName: lookup.members.get(routine.contactMemberId) || null,
       imageUrl: todoImageUrl('routine', routine),
-      tasks: await tasksOfRoutine(id, 0, ADMIN_ROUTINE_TASKS),
+      tasks: await tasksOfRoutine(routine, 0, ADMIN_ROUTINE_TASKS),
       taskCount: await Tasks.countDocuments({ routineId: id }),
       log: await logView({ routineId: id }),
     };
@@ -79,10 +86,11 @@ export const adminDetail = async (kind, id, actor) => {
     takenByName: lookup.members.get(task.takenByMemberId) || null,
     doneByName: lookup.members.get(task.doneByMemberId) || null,
     helperNames: (task.helperMemberIds || []).map((m) => lookup.members.get(m)).filter(Boolean),
+    choiceNames: choiceNamesOf(resolved, lookup),
     contactName: lookup.members.get(resolved.contactMemberId) || null,
     imageUrl: task.imageFileId ? todoImageUrl('task', task) : todoImageUrl('routine', routine),
     ownImage: !!task.imageFileId,
     routine: routine || null,
-    log: await logView({ taskId: id }),
+    log: await logView({ taskId: id }, routine),
   };
 };

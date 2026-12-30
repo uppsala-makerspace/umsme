@@ -30,16 +30,18 @@ export const makeRoutine = async ({ status = 'published', createdByMemberId, cre
 /**
  * A task, of `routine` (a document with _id and groupId) or of its own. Its
  * status follows from what is given: takenBy in progress, doneBy done unless
- * the status says otherwise. The log is given whole.
+ * the status says otherwise. The log is given whole. Of a routine with
+ * choices, `choiceKeys` are the keys of those it is for.
  *
  * @returns {Promise<string>} its id
  */
 export const makeTask = async ({
-  routine = null, status, createdByMemberId, createdAt, takenBy, takenAt, helpers = [], doneBy, doneAt, log = [], ...fields
+  routine = null, status, createdByMemberId, createdAt, takenBy, takenAt, helpers = [], doneBy, doneAt, log = [], choiceKeys = [], ...fields
 }) => {
   const changedAt = log.length ? log[log.length - 1][2] : createdAt;
   const taskId = await Tasks.insertAsync({
     ...(routine ? { routineId: routine._id, groupId: routine.groupId } : { confirmation: 'none', resultPhoto: 'none', sharing: 'single' }),
+    ...(choiceKeys.length ? { choiceKeys } : {}),
     ...fields,
     status,
     createdByMemberId,

@@ -7,9 +7,12 @@ import Card from "../../activities/components/Card";
 import { spaceMapUrl, DEFAULT_SPACE_COLOR_NAME } from "/imports/utils/spaceColors";
 import Loader from "../../../components/Loader";
 import { localized } from "/imports/common/lib/groupRules";
-import { Badges } from "../components/TodoRow";
+import { choiceLabel } from "/imports/common/lib/todoValues";
+import { Badges, UnderwayLink } from "../components/TodoRow";
 import { PhotoField } from "../components/Dialogs";
-import { estimateText, levelText, dateTime, whenText, statusText, itemPath, peopleText, requiresText, fieldsText } from "../components/format";
+import {
+  estimateText, levelText, dateTime, whenText, statusText, itemPath, peopleText, requiresText, fieldsText, nameText, choiceText, lastDoneText,
+} from "../components/format";
 import { ChevronRightIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 
 // The handlings shown as buttons, in this order; the first that is there is
@@ -35,6 +38,9 @@ const LogLine = ({ line, last, kind }) => {
       {line.type === "edited" && line.fields?.length > 0 && (
         <span className="block text-xs text-gray-500">{fieldsText(t, line.fields)}</span>
       )}
+      {line.choicesLeft?.length > 0 && (
+        <span className="block text-xs text-gray-500">{t("todoLogChoicesLeft", { names: line.choicesLeft.map((label) => choiceLabel(label, lang)).join(", ") })}</span>
+      )}
       {line.comment && <span className="block text-sm italic whitespace-pre-line">”{line.comment}”</span>}
       {line.imageUrl && (
         <a href={line.imageUrl} target="_blank" rel="noreferrer">
@@ -52,14 +58,18 @@ const TASK_STEP_TONES = { open: "text-brand-green-dark", inProgress: "text-gray-
 
 /** One task made from a routine, as a small card that opens it: its step, who and when. */
 const RoutineTaskCard = ({ task }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language || "sv";
   const who = task.status !== "closed" && `todoTaskBy_${task.status}`;
   return (
     <li>
       <Link to={itemPath({ kind: "task", _id: task.taskId })}
         className="flex items-center gap-3 px-3 py-2 rounded-lg border border-gray-200 bg-surface no-underline text-inherit hover:border-gray-300">
         <span className="flex-1 min-w-0">
-          <span className={`block text-sm font-semibold ${TASK_STEP_TONES[task.status] || "text-gray-800"}`}>{statusText(t, task.status)}</span>
+          <span className={`block text-sm font-semibold ${TASK_STEP_TONES[task.status] || "text-gray-800"}`}>
+            {statusText(t, task.status)}
+            {task.choiceNames?.length > 0 && <span className="font-normal text-gray-700"> · {task.choiceNames.map((label) => choiceLabel(label, lang)).join(", ")}</span>}
+          </span>
           <span className="block text-xs text-gray-500">
             {who && task.byName && <>{t(who, { name: task.byName })} · </>}
             <span className="whitespace-nowrap">{whenText(t, task.at)}</span>
@@ -72,6 +82,39 @@ const RoutineTaskCard = ({ task }) => {
 };
 
 RoutineTaskCard.propTypes = { task: PropTypes.object.isRequired };
+
+/** A choice's name, to its space on the map where it is one. */
+const ChoiceName = ({ choice }) => {
+  const { i18n } = useTranslation();
+  const text = choiceText(choice, i18n.language || "sv");
+  return choice.spaceMap
+    ? <Link to={spaceMapUrl(choice.spaceMap.spaceId, DEFAULT_SPACE_COLOR_NAME, choice.spaceMap.floor)}>{text}&nbsp;→</Link>
+    : <span>{text}</span>;
+};
+
+ChoiceName.propTypes = { choice: PropTypes.object.isRequired };
+
+/** A routine's choices on its page: each with when it was last done, or where its task under way is. */
+const RoutineChoices = ({ choices }) => {
+  const { t } = useTranslation();
+  return (
+    <ul className="list-none p-0 m-0 flex flex-col gap-2">
+      {choices.map((c) => (
+        <li key={c.key} className="flex items-center gap-3 px-3 py-2 rounded-lg border border-gray-200 bg-surface">
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold"><ChoiceName choice={c} /></span>
+            <span className="block text-xs text-gray-500">
+              {lastDoneText(t, c.lastDoneAt)}
+            </span>
+          </span>
+          {c.busy && <UnderwayLink underway={c.busy} />}
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+RoutineChoices.propTypes = { choices: PropTypes.array.isRequired };
 
 /** Writing a line in the log on its own: a comment, a photo, or both. */
 const CommentForm = ({ busy, onComment }) => {
@@ -155,6 +198,9 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
   // The facts, label and value, in a table rather than each under a heading.
   const facts = [
     data.routineId && data.routineName && [t("todoRoutine"), <Link to={itemPath({ kind: "routine", _id: data.routineId })}>{data.routineName}&nbsp;→</Link>],
+    data.kind === "task" && data.choices?.length > 0 && [t("todoChoicesLabel"), (
+      <span className="flex flex-col gap-1">{data.choices.map((c) => <ChoiceName key={c.key} choice={c} />)}</span>
+    )],
     where.length > 0 && [t("todoWhere"), <span className="flex flex-col gap-1">{where}</span>],
     [t("todoResponsible"), groupName && data.groupId ? <Link to={`/groups/${data.groupId}`}>{groupName}&nbsp;→</Link> : t("todoNoGroup")],
     data.contactName && [t("todoContact"), data.contactName],
@@ -178,7 +224,7 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
   return (
     <MainContent>
       {data.imageUrl && <img src={data.imageUrl} alt="" className="w-full h-48 object-cover rounded-lg mt-2" />}
-      <h1 className="text-2xl font-bold mt-2 mb-1">{data.name}</h1>
+      <h1 className="text-2xl font-bold mt-2 mb-1">{nameText(data, lang)}</h1>
       {/* How long and which level, its badges at the right of the same line;
           its step only where no line below says who has it or did it, but
           in progress always, as its row has it. */}
@@ -264,6 +310,12 @@ const TodoDetail = ({ loading, error, data, busy, notice, actionError, onAction,
           ))}
         </dl>
       </Card>
+
+      {data.kind === "routine" && data.choices?.length > 0 && (
+        <Card title={t("todoChoicesLabel")} kind="routine">
+          <RoutineChoices choices={data.choices} />
+        </Card>
+      )}
 
       {data.kind === "routine" && (
         <Card title={t("todoRoutineTasks")} kind="routine">

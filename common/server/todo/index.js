@@ -1,7 +1,7 @@
 /** Att göra on the server (plan/todo.md): routines, tasks, their log and views. */
 export { actorFor, manages, managedGroupIds } from './access';
 export {
-  createRoutine, updateRoutine, setRoutineImage, actOnRoutine, removeRoutine, routineUnderway,
+  createRoutine, updateRoutine, setRoutineImage, actOnRoutine, removeRoutine,
 } from './routines';
 export {
   createTask, taskFromRoutine, updateTask, setTaskImage, actOnTask, removeTask,

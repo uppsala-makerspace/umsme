@@ -48,6 +48,7 @@ export const TodoList = ({ kind, loading, rows, error, filter = 'current', onFil
     { field: 'estimate', headerName: 'Estimate', width: 120, valueGetter: (value) => ESTIMATE_LABELS[value] || '' },
     ...(routines ? [] : [
       { field: 'routineName', headerName: 'Of routine', width: 180, valueGetter: (value) => value || '' },
+      { field: 'choiceNames', headerName: 'For', width: 160, valueGetter: (value) => value || '' },
       { field: 'takenByName', headerName: 'Taken or done by', width: 180, valueGetter: (value, row) => row.takenByName || row.doneByName || '' },
       dateColumn('doneAt', 'Done'),
     ]),

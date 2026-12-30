@@ -1,11 +1,14 @@
 import { Meteor } from 'meteor/meteor';
+import { Random } from 'meteor/random';
 import { Groups } from '/imports/common/collections/groups';
 import { Spaces } from '/imports/common/collections/spaces';
+import { Tasks } from '/imports/common/collections/tasks';
+import { Routines } from '/imports/common/collections/routines';
 import { Certificates } from '/imports/common/collections/certificates';
 import { Members } from '/imports/common/collections/members';
 import { GroupMemberships } from '/imports/common/collections/groupMemberships';
 import { Match } from 'meteor/check';
-import { TEXTS } from '/imports/common/lib/todoValues';
+import { TEXTS, mixedChoices } from '/imports/common/lib/todoValues';
 import { ESTIMATES, LEVELS, CONFIRMATIONS, RESULT_PHOTOS, SHARINGS, SHARED_FIELDS } from '/imports/common/lib/todoRules';
 import { text, setOrUnset } from '../groups/text';
 import { exists } from '../activities/shared';
@@ -46,6 +49,68 @@ export const TODO_FIELD_PATTERNS = {
   ...Object.fromEntries(TEXTS.map((f) => [f, Match.Maybe(String)])),
   checklist: Match.Maybe([String]),
   selfAssign: Match.Maybe(Boolean),
+  choices: Match.Maybe([{ key: Match.Maybe(String), spaceId: Match.Maybe(String), label: Match.Maybe(String) }]),
+};
+
+const KEY = /^[A-Za-z0-9]{1,30}$/;
+
+/**
+ * A routine's choices as its form gives them, checked: all spaces or all
+ * free texts, never mixed; a new one (no key) gets one, so that renaming it
+ * later keeps what was done with it. Empty ones are left out. Those it had
+ * (`before`) that the form leaves out stay, marked removed, if a task was
+ * made of them, so that it keeps their name; the others go.
+ *
+ * @returns {Promise<{key: string, spaceId?: string, label?: string, removed?: true}[]>}
+ */
+export const choicesFrom = async (value, before = null) => {
+  const known = new Set((before?.choices || []).map((c) => c.key));
+  const choices = [];
+  for (const c of value || []) {
+    const spaceId = text(c?.spaceId);
+    const label = limited(c?.label, 100, 'A choice');
+    if (!spaceId && !label) continue;
+    if (spaceId && label) throw new Meteor.Error('bad-value', 'A choice is a space or a text, not both');
+    const given = KEY.test(c?.key || '') && !choices.some((d) => d.key === c.key) ? c.key : null;
+    // A key is the routine's own or new: one made up is not taken.
+    const key = given && (known.has(given) || !before) ? given : Random.id();
+    if (spaceId && choices.some((d) => d.spaceId === spaceId)) throw new Meteor.Error('bad-value', 'A space is a choice once');
+    choices.push({ key, ...(spaceId ? { spaceId } : { label }) });
+  }
+  if (choices.length > 50) throw new Meteor.Error('bad-value', 'A routine has at most 50 choices');
+  if (mixedChoices(choices)) throw new Meteor.Error('bad-value', 'The choices are all rooms or all free choices');
+  const spaceIds = choices.map((c) => c.spaceId).filter(Boolean);
+  if (spaceIds.length && await Spaces.find({ _id: { $in: spaceIds } }).countAsync() !== spaceIds.length) {
+    throw new Meteor.Error('not-found', 'No such space');
+  }
+  const left = (before?.choices || []).filter((c) => !choices.some((d) => d.key === c.key));
+  const used = left.length
+    ? await Tasks.rawCollection().distinct('choiceKeys', { routineId: before._id, choiceKeys: { $in: left.map((c) => c.key) } })
+    : [];
+  return [...choices, ...left.filter((c) => used.includes(c.key)).map((c) => ({ ...c, removed: true }))];
+};
+
+/**
+ * After saving a routine (`before` as it was, `after` as saved): a choice it
+ * dropped that a task was made of meanwhile, after choicesFrom looked, is put
+ * back, removed, so that the task keeps its name. The task's side checks the
+ * same after it is made (taskFromRoutine), so one of them sees the other.
+ */
+export const keepUsedChoices = async (before, after) => {
+  const kept = new Set((after.choices || []).map((c) => c.key));
+  const dropped = (before.choices || []).filter((c) => !kept.has(c.key));
+  if (!dropped.length) return;
+  const used = await Tasks.rawCollection().distinct('choiceKeys', { routineId: before._id, choiceKeys: { $in: dropped.map((c) => c.key) } });
+  const back = dropped.filter((c) => used.includes(c.key)).map((c) => ({ ...c, removed: true }));
+  if (back.length) await Routines.updateAsync(before._id, { $push: { choices: { $each: back } } });
+};
+
+/** A routine's choices into its $set or $unset, when the form sent them; `before` the routine as it was. */
+export const setChoices = async (changes, value, before = null) => {
+  if (value === undefined) return;
+  const choices = await choicesFrom(value, before);
+  if (choices.length) changes.$set.choices = choices;
+  else changes.$unset.choices = '';
 };
 
 /**
@@ -80,7 +145,7 @@ export const todoChanges = async (fields, { inherit }) => {
 
 /** The fields of a document that an update changed, among the shared ones and the group. */
 export const changedFields = (before, after) =>
-  [...SHARED_FIELDS, 'groupId']
+  [...SHARED_FIELDS, 'groupId', 'choices']
     .filter((f) => f !== 'imageMimeType')
     .filter((f) => JSON.stringify(before?.[f] ?? null) !== JSON.stringify(after?.[f] ?? null));
 
